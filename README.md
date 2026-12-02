@@ -32,7 +32,12 @@ The test suite covers source normalization, unsupported playback sources, and ch
 
 ## Deployment
 
-Upload the contents of this folder to the same static host currently serving BODO. Keep the current Cloudflare Worker deployment and its existing routes. The Worker source itself was not included as a separate uploaded file in this package, so it has not been rewritten or redeployed here.
+1. Cloudflare Worker: paste `worker.js` (kept next to this folder) into the existing Worker and deploy. It keeps every old route (`/page`, `/ext`, `/dz`, `/dza`, `/dztop`, `/file`, `/search`, `/trending`) and adds `/yt/search` and `/yt/stream`.
+2. Site: upload the contents of this folder to the static host. This build is v7 (`BUILD = 7`, `?v=7`, service worker `bodo-v7`), so phones pick up the new files.
+
+## YouTube fallback
+
+When Albumaty and MP3.pm return fewer than 3 results, the app also asks `/yt/search` and shows them under "More results (YouTube)". YouTube audio is fetched by the Worker through public Invidious instances, so it depends on those instances being up.
 
 ## Data and playback notes
 

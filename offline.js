@@ -29,7 +29,7 @@ export const estimate = () => navigator.storage?.estimate?.().catch(() => null);
 
 export async function save(t, onProgress = () => {}) {
   await cfg.resolve(t); // find the song's real file address
-  const r = await fetch(`${cfg.WORKER}/file?u=${encodeURIComponent(t.mp3)}`);
+  const r = await fetch(t.src === 'yt' ? t.play : `${cfg.WORKER}/file?u=${encodeURIComponent(t.mp3)}`); // YouTube songs come from /yt/stream
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const total = +r.headers.get('Content-Length') || 0, chunks = []; let got = 0;
   if (r.body?.getReader) {

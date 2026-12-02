@@ -1,6 +1,6 @@
 // BODO data layer: talks to the Cloudflare Worker (/page proxy), parses Albumaty pages in the browser.
 export const WORKER = 'https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev';
-export const BUILD = 6; // app.js checks this to be sure it is paired with the right version of this file
+export const BUILD = 7; // app.js checks this to be sure it is paired with the right version of this file
 const BASE = 'https://www.albumaty.com', DAY = 864e5, MIN = 6e4;
 
 /* ---------- cache ---------- */
@@ -306,6 +306,10 @@ export const newAlbums = () => cached('albums', 60 * MIN, async () => parseAlbum
 export const ready = t => !!(t.mp3 && t._r && (!t.exp || Date.now() < t.exp)); // MP3.pm links expire, so they get a timer
 export async function resolve(t) { // fetch the real mp3 + cover when a song is about to be played
   if (ready(t)) return t;
+  if (isYt(t)) { // the Worker finds the audio itself every time it is asked, so there is nothing to look up here
+    t.src = 'yt'; t.mp3 = t.play = `${WORKER}/yt/stream?id=${encodeURIComponent(String(t.id).slice(3))}`; t._r = 1;
+    return t;
+  }
   if (t.src === 'mp3pm') {
     const r = await cached('s' + t.id, 20 * MIN, async () => {
       const mp3 = meta(await extDoc(t.page), 'og:audio');
@@ -329,11 +333,21 @@ export async function resolve(t) { // fetch the real mp3 + cover when a song is 
   return t;
 }
 
+/* ---------- YouTube (through the Worker's /yt/search and /yt/stream) ----------
+   Used as a fallback when Albumaty and MP3.pm find (almost) nothing for a search. */
+const isYt = t => t && (t.src === 'yt' || String(t.id).startsWith('yt_'));
+const ytSearch = q => cached('yt1' + norm(q).slice(0, 60), 60 * MIN, async () => {
+  const r = await fetch(`${WORKER}/yt/search?q=${encodeURIComponent(q)}`);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return (j.items || []).filter(x => x.id && x.title).map(x => ({ id: x.id, title: x.title, artist: x.artist || '', artistId: null, album: '', cover: x.cover || '', duration: x.duration || 0, plays: 0, mp3: null, src: 'yt' }));
+});
+
 /* ---------- smart search ---------- */
 const sm = new Map();
 export async function search(q) {
   const raw = q.trim(), key = norm(raw);
-  if (raw.length < 2) return { artists: [], songs: [], albums: [], topArtist: null, popular: [], latest: [], foreign: [], best: null, alts: [], fa: [] };
+  if (raw.length < 2) return { artists: [], songs: [], albums: [], topArtist: null, popular: [], latest: [], foreign: [], best: null, alts: [], fa: [], yt: [] };
   const hit = sm.get(key); if (hit && Date.now() - hit.t < 10 * MIN) return hit.v;
   const n = key, toks = n.split(' ').filter(Boolean), qs = skel(raw);
   const foreignP = foreignSearch(raw).catch(() => ({ list: [], best: null, alts: [] }));
@@ -358,7 +372,9 @@ export async function search(q) {
   const seen = new Set([...popular, ...latest].map(t => t.id)), songs = [];
   found.forEach(t => { if (!seen.has(t.id)) { seen.add(t.id); songs.push(t); } });
   const fr = await foreignP;
-  const v = { artists, songs: songs.slice(0, 40), albums, topArtist: top, popular, latest, foreign: fr.list.filter(t => t !== fr.best), best: fr.best, alts: fr.alts, fa: matchForeignArtists(raw) };
+  const have = songs.length + popular.length + latest.length + fr.list.length + (fr.best ? 1 : 0);
+  const yt = have < 3 ? await ytSearch(raw).catch(() => []) : []; // fallback only, so normal searches stay fast
+  const v = { artists, songs: songs.slice(0, 40), albums, topArtist: top, popular, latest, foreign: fr.list.filter(t => t !== fr.best), best: fr.best, alts: fr.alts, fa: matchForeignArtists(raw), yt };
   sm.set(key, { t: Date.now(), v });
   return v;
 }

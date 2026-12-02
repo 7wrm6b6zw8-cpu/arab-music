@@ -1,7 +1,7 @@
-import * as api from './bodoApi.js?v=6';
-import * as off from './offline.js?v=6';
+import * as api from './bodoApi.js?v=7';
+import * as off from './offline.js?v=7';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 6 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 7 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
 const SKIP = ['mp3', '_r', 'play', '_lc', 'exp']; // temporary links are never saved
@@ -180,8 +180,9 @@ async function run(q) {
       + (x.artists.length > 1 || (x.artists.length && !top) ? '<h2>Artists</h2><div class="hs">' + x.artists.map(a => av(a)).join('') + '</div>' : '')
       + (x.songs.length ? '<h2>' + (top ? 'More songs' : 'Songs') + '</h2>' + list(x.songs, 's', { label: 'Search results' }) : '')
       + (x.foreign.length ? '<h2>International</h2>' + list(x.foreign, 'sf', { label: 'International' }) : '')
+      + (x.yt && x.yt.length ? '<h2>More results (YouTube)</h2>' + list(x.yt, 'sy', { label: 'YouTube' }) : '')
       + (x.albums.length ? '<h2>Albums</h2><div class="hs">' + x.albums.map(ac).join('') + '</div>' : '')
-      + (top || x.best || (x.fa && x.fa.length) || x.artists.length || x.songs.length || x.foreign.length ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`);
+      + (top || x.best || (x.fa && x.fa.length) || x.artists.length || x.songs.length || x.foreign.length || (x.yt && x.yt.length) ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`);
   } catch { if (n === tok && $('#res')) $('#res').innerHTML = '<p class="er">Couldn’t reach the music source. Check your connection and try again.</p>'; }
 }
 const ch = () => { const c = $('#ch'); if (c) c.innerHTML = st.hist.filter(h => h.includes($('#q').value)).slice(0, 8).map(chip).join(''); };
