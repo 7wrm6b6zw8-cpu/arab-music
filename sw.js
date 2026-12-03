@@ -1,6 +1,6 @@
 // BODO service worker: keeps the app itself on the phone so it opens without internet.
-const V = 'bodo-v7';
-const SHELL = ['./', 'index.html', 'app.js?v=7', 'bodoApi.js?v=7', 'offline.js?v=7', 'styles.css?v=7', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const V = 'bodo-v9';
+const SHELL = ['./', 'index.html', 'app.js?v=9', 'bodoApi.js?v=9', 'offline.js?v=9', 'styles.css?v=9', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
