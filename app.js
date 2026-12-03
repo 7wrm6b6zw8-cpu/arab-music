@@ -1,7 +1,7 @@
-import * as api from './bodoApi.js?v=9';
-import * as off from './offline.js?v=9';
+import * as api from './bodoApi.js?v=10';
+import * as off from './offline.js?v=10';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 9 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
 const SKIP = ['mp3', '_r', 'play', '_lc', 'exp']; // temporary links are never saved
@@ -329,8 +329,10 @@ async function load() {
     msMeta(t, t._lc); au.src = src; drawP(); await au.play(); st.fails = 0;
   } catch (e) {
     if (my !== lt || e.name === 'AbortError') return;
-    st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : 'Couldn’t play this song. Skipping…'; drawP();
-    if (e.message !== 'offline' && ++st.fails <= 3) setTimeout(() => { if (my === lt) next(true); }, 1200);
+    const skip = e.message !== 'offline' && ++st.fails <= 3; // after 3 songs in a row fail we stop skipping, and say so
+    st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : skip ? 'Couldn’t play this song. Skipping…' : 'Couldn’t play this song. Tap next to try another one.';
+    au.pause(); drawP(); // pause so the button shows Play, not Pause
+    if (skip) setTimeout(() => { if (my === lt) next(true); }, 1200);
     return;
   }
   if (my !== lt) return;

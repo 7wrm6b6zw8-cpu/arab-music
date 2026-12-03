@@ -1,6 +1,6 @@
 // BODO data layer. Metadata (songs, albums, artists, charts) comes from Deezer, audio comes from YouTube. Both go through the Worker.
 export const WORKER = 'https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev';
-export const BUILD = 9; // app.js checks this to be sure it is paired with the right version of this file
+export const BUILD = 10; // app.js checks this to be sure it is paired with the right version of this file
 const DAY = 864e5, MIN = 6e4;
 
 /* ---------- cache (memory + localStorage, stale copy used when offline) ---------- */
