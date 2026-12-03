@@ -1,6 +1,6 @@
-// BODO data layer. Metadata (songs, albums, artists, charts) comes from Deezer, audio comes from YouTube. Both go through the Worker.
+// BODO data layer. Metadata (songs, albums, artists, charts) comes from Deezer, audio comes from YouTube (or other sources when YouTube is down). Both go through the Worker.
 export const WORKER = 'https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev';
-export const BUILD = 10; // app.js checks this to be sure it is paired with the right version of this file
+export const BUILD = 11; // app.js checks this to be sure it is paired with the right version of this file
 const DAY = 864e5, MIN = 6e4;
 
 /* ---------- cache (memory + localStorage, stale copy used when offline) ---------- */
@@ -181,18 +181,24 @@ const ytSearch = q => cached('yt8' + norm(q).slice(0, 60), 60 * MIN, async () =>
 
 /* ---------- playback: find the audio for a song just before it plays ---------- */
 export const ready = t => !!(t.mp3 && t._r && (!t.exp || Date.now() < t.exp));
-const streamUrl = id => `${WORKER}/yt/stream?id=${encodeURIComponent(id)}`;
+// The Worker gets the song's details with every play, so it can try other sources by itself if the first one is down (YouTube proxies come and go).
+const streamUrl = (id, t = {}) => `${WORKER}/yt/stream?` + new URLSearchParams({
+  id: id || '', a: t.artist || '', t: t.title || '', d: String(t.duration || 0), i: /^d\d+$/.test(String(t.id)) ? String(t.id).slice(1) : '',
+});
 export async function resolve(t) {
   if (ready(t)) return t;
-  if (t.src === 'yt' || String(t.id).startsWith('yt_')) { t.src = 'yt'; t.mp3 = t.play = streamUrl(String(t.id).slice(3)); t._r = 1; return t; }
-  const r = await cached('yr8' + t.id, 30 * DAY, async () => {
-    const p = new URLSearchParams({ a: t.artist || '', t: t.title || '', d: String(t.duration || 0) });
-    const res = await fetch(`${WORKER}/yt/resolve?${p}`);
-    if (!res.ok) throw new Error('no audio');
-    const j = await res.json(); if (!j.id) throw new Error('no audio');
-    return { y: j.id };
-  });
-  t.mp3 = t.play = streamUrl(r.y); t._r = 1;
+  if (t.src === 'yt' || String(t.id).startsWith('yt_')) { t.src = 'yt'; t.mp3 = t.play = streamUrl(String(t.id).slice(3), t); t._r = 1; return t; }
+  let y = ''; // the best YouTube video for this song. If it cannot be found right now, the Worker keeps looking (and tries other sources) when the song starts.
+  try {
+    y = (await cached('yr9' + t.id, 30 * DAY, async () => {
+      const p = new URLSearchParams({ a: t.artist || '', t: t.title || '', d: String(t.duration || 0) });
+      const res = await fetch(`${WORKER}/yt/resolve?${p}`);
+      if (!res.ok) throw new Error('no audio');
+      const j = await res.json(); if (!j.id) throw new Error('no audio');
+      return { y: j.id };
+    })).y;
+  } catch {}
+  t.mp3 = t.play = streamUrl(y, t); t._r = 1;
   return t;
 }
 
