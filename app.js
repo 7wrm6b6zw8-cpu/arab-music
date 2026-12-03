@@ -1,7 +1,8 @@
-import * as api from './bodoApi.js?v=11';
-import * as off from './offline.js?v=11';
+import * as api from './bodoApi.js?v=12';
+import * as off from './offline.js?v=12';
+import { createPlayer } from './player.js?v=12';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 11 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 12 || typeof api.videoId !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
 const SKIP = ['mp3', '_r', 'play', '_lc', 'exp']; // temporary links are never saved
@@ -15,7 +16,7 @@ if (!L('mig8', 0)) {
 st.lang = L('lang', 'all'); // 'all' | 'ar' | 'en'
 const MOODS = () => api.moods(st.lang);
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n || 0);
-const au = new Audio(); au.preload = 'none';
+const au = createPlayer(); // plays online songs through YouTube's own player and saved songs through a normal audio element (see player.js)
 const lists = {}, labels = {}, byId = new Map(), mixReg = new Map();
 const dl = { q: [], busy: false, cur: null, done: 0, total: 0, fail: 0, pct: 0, stop: false };
 let rtok = 0;
@@ -123,7 +124,7 @@ async function runDl() {
     try { await off.save(t, p => { dl.pct = p; drawDl(); }); dl.done++; markDl(t.id); }
     catch (e) { dl.fail++; if (/quota|storage/i.test(e.name + e.message)) { toast('Your phone storage is full'); dl.q.length = 0; } }
   }
-  const msg = dl.stop ? 'Downloads stopped' : dl.done ? `Downloaded ${dl.done} song${dl.done > 1 ? 's' : ''}${dl.fail ? ' (' + dl.fail + ' failed)' : ''}. Ready offline.` : 'Download failed. Check your connection and try again.';
+  const msg = dl.stop ? 'Downloads stopped' : dl.done ? `Downloaded ${dl.done} song${dl.done > 1 ? 's' : ''}${dl.fail ? ' (' + dl.fail + ' failed, try them again later)' : ''}. Ready offline.` : 'Download failed. The audio sources are busy right now, try again in a few minutes.';
   Object.assign(dl, { q: [], cur: null, busy: false, done: 0, total: 0, fail: 0, pct: 0, stop: false }); drawDl(); toast(msg);
   if (st.view === 'downloads') go('downloads', null, { back: 1, y: scrollY });
 }
@@ -309,28 +310,41 @@ bindMS();
 au.addEventListener('playing', () => { const t = st.queue[st.idx]; if (t) msMeta(t, t._lc); bindMS(); });
 
 /* ---------- player ---------- */
-const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
-const isReal = () => !au.src.startsWith('data:');
+const isReal = () => !!au.src && !au.src.startsWith('data:');
 let unlocked = false; // lets iOS play audio after a short wait
-document.addEventListener('click', () => { if (unlocked) return; unlocked = true; if (!au.src) { au.src = SILENT; au.play().then(() => { if (!isReal()) au.pause(); }).catch(() => {}); } }, { capture: true });
+document.addEventListener('click', () => { if (unlocked) return; unlocked = true; au.unlock(); au.warm(); }, { capture: true });
 
 function play(l, i, label) { st.queue = l.slice(); st.idx = i; st.fails = 0; st.src = label || 'Your queue'; load(); }
 let lt = 0;
+// Online song: ask for its YouTube video and play it. If YouTube forbids playing that video inside other apps, try another copy of the same song (up to 3 more).
+async function playOnline(t, my) {
+  const tried = new Set(), first = await api.videoId(t); let id = first;
+  for (let k = 0; id && k < 4; k++) {
+    tried.add(id);
+    try { await au.start({ yt: id }); if (id !== first) api.rememberVideo(t, id); return; }
+    catch (e) {
+      if (e.abort || my !== lt || !e.embed) throw e;
+      id = await api.altVideo(t, tried).catch(() => '');
+    }
+  }
+  const e = new Error('no playable copy'); e.why = 'YouTube blocks every copy I found'; throw e;
+}
 async function load() {
   const t = st.queue[st.idx]; if (!t) return; const my = ++lt; st.err = ''; msMeta(t, t._lc); drawP();
   try {
-    let src = '';
-    if (off.has(t.id)) { const u = await off.url(t.id); if (u) { src = u.audio; t._lc = u.cover; } }
-    if (!src) {
-      if (!api.ready(t)) { if (!navigator.onLine) throw new Error('offline'); await api.resolve(t); }
-      src = t.play || t.mp3;
-    }
+    let local = '';
+    if (off.has(t.id)) { const u = await off.url(t.id); if (u) { local = u.audio; t._lc = u.cover; } }
     if (my !== lt) return;
-    msMeta(t, t._lc); au.src = src; drawP(); await au.play(); st.fails = 0;
+    msMeta(t, t._lc); drawP();
+    if (local) await au.start({ url: local });       // downloaded: plain audio, works offline and with the screen locked
+    else { if (!navigator.onLine) throw new Error('offline'); await playOnline(t, my); }
+    if (my !== lt) return;
+    st.fails = 0;
   } catch (e) {
-    if (my !== lt || e.name === 'AbortError') return;
+    if (my !== lt || e.abort || e.name === 'AbortError') return;
     const skip = e.message !== 'offline' && ++st.fails <= 3; // after 3 songs in a row fail we stop skipping, and say so
-    st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : skip ? 'Couldn’t play this song. Skipping…' : 'Couldn’t play this song. Tap next to try another one.';
+    const why = e.why ? ' (' + e.why + ')' : '';
+    st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : skip ? 'Couldn’t play this song' + why + '. Skipping…' : 'Couldn’t play this song' + why + '. Tap next to try another one.';
     au.pause(); drawP(); // pause so the button shows Play, not Pause
     if (skip) setTimeout(() => { if (my === lt) next(true); }, 1200);
     return;
@@ -339,7 +353,7 @@ async function load() {
   st.recent = [t, ...st.recent.filter(x => x.id !== t.id)].slice(0, 30); S('recent', st.recent);
   if (t.artistId) { st.ap[t.artistId] = (st.ap[t.artistId] || 0) + 1; S('ap', st.ap); }
   drawP();
-  [st.queue[st.idx + 1], st.queue[st.idx + 2]].forEach(nx => { if (nx && !api.ready(nx) && navigator.onLine && !off.has(nx.id)) api.resolve(nx).catch(() => {}); }); // get the next two songs ready
+  [st.queue[st.idx + 1], st.queue[st.idx + 2]].forEach(nx => { if (nx && navigator.onLine && !off.has(nx.id)) api.videoId(nx).catch(() => {}); }); // look up the next two songs while this one plays
   if (st.queue.length - st.idx <= 3) extend();
 }
 

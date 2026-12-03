@@ -27,18 +27,33 @@ export const bytes = () => all().reduce((s, m) => s + m.size, 0);
 export const persist = () => navigator.storage?.persist?.().catch(() => {});
 export const estimate = () => navigator.storage?.estimate?.().catch(() => null);
 
-export async function save(t, onProgress = () => {}) {
-  await cfg.resolve(t); // find the song's real file address
-  const r = await fetch(t.play); // the audio comes from the Worker's /yt/stream
+// Downloads are the one thing that still goes through the Worker: YouTube's player will not hand over an audio file, so the Worker fetches it (/yt/stream, many sources, automatic fallback).
+// That path can fail for a few minutes at a time, so each song gets 3 tries, and a half-finished file is never saved.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function fetchAudio(t, onProgress) {
+  const r = await fetch(t.play);
   if (!r.ok) throw new Error('HTTP ' + r.status);
+  const ct = r.headers.get('Content-Type') || '';
+  if (/json|text|html/i.test(ct)) throw new Error('not audio');
   const total = +r.headers.get('Content-Length') || 0, chunks = []; let got = 0;
   if (r.body?.getReader) {
     const rd = r.body.getReader();
     for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; onProgress(total ? got / total : 0); }
-  } else chunks.push(new Uint8Array(await r.arrayBuffer()));
-  const ct = r.headers.get('Content-Type') || '';
+  } else { const u = new Uint8Array(await r.arrayBuffer()); chunks.push(u); got = u.length; }
+  if (total && got < total * 0.98) throw new Error('cut short'); // the connection dropped part-way
   const audio = new Blob(chunks, { type: /audio/.test(ct) ? ct : 'audio/mpeg' });
   if (audio.size < 20000) throw new Error('bad file'); // a tiny reply is an error page, not music
+  return audio;
+}
+
+export async function save(t, onProgress = () => {}) {
+  await cfg.resolve(t); // find the song's real file address
+  let audio, last;
+  for (let i = 0; i < 3 && !audio; i++) {
+    try { audio = await fetchAudio(t, onProgress); }
+    catch (e) { last = e; if (/quota|storage/i.test(e.name + e.message)) throw e; onProgress(0); if (i < 2) await sleep(2500 * (i + 1)); }
+  }
+  if (!audio) throw last || new Error('download failed');
   let cover = null;
   if (t.cover) { try { const c = await fetch(`${cfg.WORKER}/file?u=${encodeURIComponent(t.cover)}`); if (c.ok) cover = await c.blob(); } catch {} }
   const m = { id: t.id, title: t.title, artist: t.artist || '', artistId: t.artistId || null, album: t.album || '', duration: t.duration || 0, size: audio.size + (cover?.size || 0), ts: Date.now(), cover: !!cover };

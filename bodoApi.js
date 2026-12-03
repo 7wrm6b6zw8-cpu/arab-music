@@ -1,6 +1,6 @@
 // BODO data layer. Metadata (songs, albums, artists, charts) comes from Deezer, audio comes from YouTube (or other sources when YouTube is down). Both go through the Worker.
 export const WORKER = 'https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev';
-export const BUILD = 11; // app.js checks this to be sure it is paired with the right version of this file
+export const BUILD = 12; // app.js checks this to be sure it is paired with the right version of this file
 const DAY = 864e5, MIN = 6e4;
 
 /* ---------- cache (memory + localStorage, stale copy used when offline) ---------- */
@@ -179,25 +179,48 @@ const ytSearch = q => cached('yt8' + norm(q).slice(0, 60), 60 * MIN, async () =>
   return ((await r.json()).items || []).filter(x => x.id && x.title).map(x => ({ id: x.id, title: x.title, artist: x.artist || '', artistId: null, album: '', cover: x.cover || '', duration: x.duration || 0, plays: 0, mp3: null, src: 'yt', v: 2 }));
 });
 
-/* ---------- playback: find the audio for a song just before it plays ---------- */
+/* ---------- playback ---------- */
+// Playing: the phone runs YouTube's own player, so all it needs from us is the VIDEO ID of the song (found by the Worker, remembered 30 days on the phone).
+// Downloading: the Worker still fetches the audio file (/yt/stream), see resolve() below.
+const vidKey = t => 'yr9' + t.id;
+export async function videoId(t) {
+  if (t.src === 'yt' || String(t.id).startsWith('yt_')) return String(t.id).slice(3);
+  const r = await cached(vidKey(t), 30 * DAY, async () => {
+    const p = new URLSearchParams({ a: t.artist || '', t: t.title || '', d: String(t.duration || 0) });
+    const res = await fetch(`${WORKER}/yt/resolve?${p}`);
+    if (!res.ok) throw new Error('no video found');
+    const j = await res.json(); if (!j.id) throw new Error('no video found');
+    return { y: j.id };
+  });
+  return r.y;
+}
+// Some videos (many label uploads) forbid playing inside other apps. Remember the copy that worked, so next time it starts at once.
+export function rememberVideo(t, id) { if (String(t.id).startsWith('yt_')) return; const e = { t: Date.now(), v: { y: id } }; mem.set(vidKey(t), e); lsSet('c_' + vidKey(t), e); }
+const BADWORDS = /\b(cover|remix|karaoke|instrumental|live|acoustic|slowed|reverb|sped|nightcore|8d|mashup|reaction|parody|loop|1 hour)\b/;
+// Another YouTube copy of the same song: close in length, same words in the title, not a remix, and not one we already tried.
+export async function altVideo(t, tried = new Set()) {
+  const items = await ytSearch(((t.artist || '') + ' ' + (t.title || '')).trim());
+  const want = norm(t.title).split(' ').filter(w => w.length > 1), askedBad = BADWORDS.test(norm(t.title));
+  let best = null;
+  for (const x of items) {
+    const id = String(x.id).slice(3); if (tried.has(id)) continue;
+    const xt = norm(x.title), diff = t.duration ? Math.abs((x.duration || 0) - t.duration) : 0;
+    if (t.duration && diff > 20) continue;
+    let sc = (want.length ? 3 * want.filter(w => xt.includes(w)).length / want.length : 0) - diff / 10;
+    if (!askedBad && BADWORDS.test(xt)) sc -= 6;
+    if (!best || sc > best.sc) best = { sc, id };
+  }
+  return best && best.sc > 0 ? best.id : '';
+}
+
 export const ready = t => !!(t.mp3 && t._r && (!t.exp || Date.now() < t.exp));
-// The Worker gets the song's details with every play, so it can try other sources by itself if the first one is down (YouTube proxies come and go).
 const streamUrl = (id, t = {}) => `${WORKER}/yt/stream?` + new URLSearchParams({
   id: id || '', a: t.artist || '', t: t.title || '', d: String(t.duration || 0), i: /^d\d+$/.test(String(t.id)) ? String(t.id).slice(1) : '',
 });
+// Only used for downloads: the address the Worker serves the audio file from. The Worker gets the song's details with it, so it can try other sources by itself.
 export async function resolve(t) {
   if (ready(t)) return t;
-  if (t.src === 'yt' || String(t.id).startsWith('yt_')) { t.src = 'yt'; t.mp3 = t.play = streamUrl(String(t.id).slice(3), t); t._r = 1; return t; }
-  let y = ''; // the best YouTube video for this song. If it cannot be found right now, the Worker keeps looking (and tries other sources) when the song starts.
-  try {
-    y = (await cached('yr9' + t.id, 30 * DAY, async () => {
-      const p = new URLSearchParams({ a: t.artist || '', t: t.title || '', d: String(t.duration || 0) });
-      const res = await fetch(`${WORKER}/yt/resolve?${p}`);
-      if (!res.ok) throw new Error('no audio');
-      const j = await res.json(); if (!j.id) throw new Error('no audio');
-      return { y: j.id };
-    })).y;
-  } catch {}
+  let y = ''; try { y = await videoId(t); } catch {}
   t.mp3 = t.play = streamUrl(y, t); t._r = 1;
   return t;
 }
