@@ -316,19 +316,14 @@ document.addEventListener('click', () => { if (unlocked) return; unlocked = true
 
 function play(l, i, label) { st.queue = l.slice(); st.idx = i; st.fails = 0; st.src = label || 'Your queue'; load(); }
 let lt = 0;
-// Online song: ask for its YouTube video and play it. If YouTube forbids playing that video inside other apps, try another copy of the same song (up to 3 more).
+
+// التعديل هنا: بقينا بنسحب الأغنية كملف MP3 عادي عشان تشتغل في الخلفية وتتحمل أوفلاين
 async function playOnline(t, my) {
-  const tried = new Set(), first = await api.videoId(t); let id = first;
-  for (let k = 0; id && k < 4; k++) {
-    tried.add(id);
-    try { await au.start({ yt: id }); if (id !== first) api.rememberVideo(t, id); return; }
-    catch (e) {
-      if (e.abort || my !== lt || !e.embed) throw e;
-      id = await api.altVideo(t, tried).catch(() => '');
-    }
-  }
-  const e = new Error('no playable copy'); e.why = 'YouTube blocks every copy I found'; throw e;
+  await api.resolve(t); 
+  if (my !== lt) return;
+  await au.start({ url: t.play }); 
 }
+
 async function load() {
   const t = st.queue[st.idx]; if (!t) return; const my = ++lt; st.err = ''; msMeta(t, t._lc); drawP();
   try {
