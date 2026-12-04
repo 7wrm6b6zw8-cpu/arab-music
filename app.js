@@ -1,22 +1,13 @@
-import * as api from './bodoApi.js?v=12';
-import * as off from './offline.js?v=12';
-import { createPlayer } from './player.js?v=12';
+import * as api from './bodoApi.js?v=6';
+import * as off from './offline.js?v=6';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 12 || typeof api.videoId !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 6 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
 const SKIP = ['mp3', '_r', 'play', '_lc', 'exp']; // temporary links are never saved
 const S = (k, v) => { try { localStorage.setItem('am_' + k, JSON.stringify(v, (key, val) => SKIP.includes(key) ? undefined : val)); } catch {} };
 const st = { fav: L('fav', []), recent: L('recent', []), pl: L('pl', {}), hist: L('hist', []), ap: L('ap', {}), queue: [], idx: -1, shuf: false, rep: 0, view: 'home', arg: null, tab: 'home', stack: [], open: null, q: '', err: '', ext: false, fails: 0, mood: 'all', src: '', sleep: 0, sleepMin: 0 };
-// songs saved by the old version still play (found by name), but their old artist ids no longer exist
-if (!L('mig8', 0)) {
-  const mig = a => (a || []).forEach(t => { if (t && !/^(d|yt_)/.test(String(t.id))) t.artistId = null; });
-  st.ap = {}; S('ap', {}); mig(st.fav); mig(st.recent); Object.values(st.pl).forEach(mig); S('fav', st.fav); S('recent', st.recent); S('pl', st.pl); S('mig8', 1);
-}
-st.lang = L('lang', 'all'); // 'all' | 'ar' | 'en'
-const MOODS = () => api.moods(st.lang);
-const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n || 0);
-const au = createPlayer(); // plays online songs through YouTube's own player and saved songs through a normal audio element (see player.js)
+const au = new Audio(); au.preload = 'none';
 const lists = {}, labels = {}, byId = new Map(), mixReg = new Map();
 const dl = { q: [], busy: false, cur: null, done: 0, total: 0, fail: 0, pct: 0, stop: false };
 let rtok = 0;
@@ -68,7 +59,7 @@ const ic = n => `<svg viewBox="0 0 24 24" class="ic${FILLED.has(n) ? ' f' : ''}"
 $('#hs').innerHTML = ic('search');
 
 /* ---------- building blocks ---------- */
-const art = t => t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(t.title)}">${initial(t.title)}</div>`;
+const art = t => t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(t.title)}"${t.src === 'mp3pm' ? '' : ` data-lz="${t.id}"`}>${initial(t.title)}</div>`;
 const av = (a, ring) => `<div class="av${ring ? ' ring' : ''}" data-act="artist" data-id="${a.id}">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`;
 const avf = n => `<div class="av" data-act="fartist" data-n="${esc(n)}"><div class="ph c" style="--p:${pcol(n)}" data-fz="${esc(n)}" data-cls="c">${initial(n)}</div><span>${esc(n)}</span></div>`;
 const ac = a => `<div class="ac" data-act="album" data-id="${a.id}">${a.cover ? `<img src="${esc(a.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(a.title)}">${initial(a.title)}</div>`}<b>${esc(a.title)}</b><small>${esc([a.year, a.artist].filter(Boolean).join(' · '))}</small></div>`;
@@ -84,7 +75,7 @@ const list = (a, c, o = {}) => { lists[c] = a; labels[c] = o.label || ''; a.forE
 const chip = n => `<button class="chip" data-act="q" data-q="${esc(n)}">${esc(n)}</button>`;
 const backBar = () => `<button class="chip" data-act="goback">${ic('back')}Back</button>`;
 const acts = (c, extra = '') => `<div class="acts"><button class="big" data-act="playall" data-c="${esc(c)}" aria-label="Play all">${ic('play')}</button><button class="chip" data-act="shufall" data-c="${esc(c)}">${ic('shuf')}Shuffle</button><button class="chip" data-act="dlall" data-c="${esc(c)}">${ic('download')}Download</button>${extra}</div>`;
-const tracksOf = metas => metas.map(m => ({ id: m.id, title: m.title, artist: m.artist, artistId: /^d/.test(String(m.id)) ? m.artistId : null, album: m.album, duration: m.duration, plays: 0, cover: '', mp3: null, src: /^yt_/.test(String(m.id)) ? 'yt' : 'dz' }));
+const tracksOf = metas => metas.map(m => ({ id: m.id, title: m.title, artist: m.artist, artistId: m.artistId, album: m.album, duration: m.duration, plays: 0, cover: '', mp3: null }));
 
 // covers and artist photos load only when they scroll into view
 let lzBusy = 0; const lzQ = []; // only a few covers are fetched at a time
@@ -93,10 +84,11 @@ const lzRun = f => { lzQ.push(f); lzPump(); };
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const n = e.target; io.unobserve(n);
   const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.src = u; im.alt = ''; im.className = n.dataset.cls || ''; n.replaceWith(im); };
-  if (n.dataset.az && navigator.onLine) api.artist(+n.dataset.az).then(a => swap(a.cover)).catch(() => {});
-  else if (n.dataset.fz && navigator.onLine) api.findArtist(n.dataset.fz).then(a => swap(a.cover)).catch(() => {});
+  if (n.dataset.lz) { const t = byId.get(n.dataset.lz); if (t && navigator.onLine) lzRun(() => api.resolve(t).then(() => swap(t.cover || t.fb)).catch(() => {})); }
+  else if (n.dataset.az && navigator.onLine) api.artist(+n.dataset.az).then(a => swap(a.cover)).catch(() => {});
+  else if (n.dataset.fz && navigator.onLine) api.foreignInfo(n.dataset.fz).then(a => swap(a.picture)).catch(() => {});
 }), { rootMargin: '250px' });
-const lazy = () => document.querySelectorAll('.ph[data-az],.ph[data-fz]').forEach(n => { if (!n.__o) { n.__o = 1; io.observe(n); } });
+const lazy = () => document.querySelectorAll('.ph[data-lz],.ph[data-az],.ph[data-fz]').forEach(n => { if (!n.__o) { n.__o = 1; io.observe(n); } });
 new MutationObserver(lazy).observe(el, { childList: true, subtree: true });
 document.addEventListener('error', e => { // a picture that can't load (offline) becomes a colored tile
   const n = e.target; if (!n || n.tagName !== 'IMG' || n.dataset.bad) return; n.dataset.bad = 1;
@@ -124,7 +116,7 @@ async function runDl() {
     try { await off.save(t, p => { dl.pct = p; drawDl(); }); dl.done++; markDl(t.id); }
     catch (e) { dl.fail++; if (/quota|storage/i.test(e.name + e.message)) { toast('Your phone storage is full'); dl.q.length = 0; } }
   }
-  const msg = dl.stop ? 'Downloads stopped' : dl.done ? `Downloaded ${dl.done} song${dl.done > 1 ? 's' : ''}${dl.fail ? ' (' + dl.fail + ' failed, try them again later)' : ''}. Ready offline.` : 'Download failed. The audio sources are busy right now, try again in a few minutes.';
+  const msg = dl.stop ? 'Downloads stopped' : dl.done ? `Downloaded ${dl.done} song${dl.done > 1 ? 's' : ''}${dl.fail ? ' (' + dl.fail + ' failed)' : ''}. Ready offline.` : 'Download failed. Check your connection and try again.';
   Object.assign(dl, { q: [], cur: null, busy: false, done: 0, total: 0, fail: 0, pct: 0, stop: false }); drawDl(); toast(msg);
   if (st.view === 'downloads') go('downloads', null, { back: 1, y: scrollY });
 }
@@ -174,32 +166,34 @@ setInterval(() => { if (st.sleep && Date.now() >= st.sleep) sleepEnd(); else if 
 let tok = 0;
 async function run(q) {
   const r = $('#res'), n = ++tok; if (!r) return;
-  if (q.length < 2) { r.innerHTML = '<h2>Browse all</h2><div class="bgrid">' + MOODS().map(mixCard).join('') + '</div>'; return; }
+  if (q.length < 2) { r.innerHTML = '<h2>Browse all</h2><div class="bgrid">' + api.MOODS.map(mixCard).join('') + '</div>'; return; }
   if (!navigator.onLine) { r.innerHTML = `<div class="offb">${ic('wifioff')}<span>Search needs internet. Your downloads still play offline.</span></div>`; return; }
   r.innerHTML = '<p class="ld">Searching…</p>';
   try {
     const x = await api.search(q); if (n !== tok || !$('#res')) return;
     const top = x.topArtist;
-    r.innerHTML = (top ? `<div class="trc" data-act="artist" data-id="${top.id}">${top.cover ? `<img class="c" src="${esc(top.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(top.name)}">${initial(top.name)}</div>`}<div><b>${esc(top.name)}</b><small>Artist${top.fans ? ' · ' + kfmt(top.fans) + ' fans' : ''}</small></div>${ic('fwd')}</div>` : '')
-      + (x.popular.length ? '<h2>Popular songs</h2>' + list(x.popular, 'sp', { label: top.name }) : '')
-      + (x.artists.length ? '<h2>Artists</h2><div class="hs">' + x.artists.map(a => av(a)).join('') + '</div>' : '')
-      + (x.albums.length ? '<h2>Albums</h2><div class="hs">' + x.albums.map(ac).join('') + '</div>' : '')
+    r.innerHTML = (top ? `<div class="trc" data-act="artist" data-id="${top.id}">${top.cover ? `<img class="c" src="${esc(top.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(top.name)}">${initial(top.name)}</div>`}<div><b>${esc(top.name)}</b><small>Artist · ${top.count} songs · all songs and albums</small></div>${ic('fwd')}</div>` : '')
+      + (x.fa && x.fa.length ? '<h2>International artists</h2><div class="hs">' + x.fa.map(avf).join('') + '</div>' : '')
+      + (x.best ? '<h2>Best match</h2>' + list([x.best], 'sb', { label: 'Best match' }) + (lists.sb = [x.best, ...(x.alts || [])], '') : '')
+      + (x.popular.length ? '<h2>Popular songs</h2>' + list(x.popular, 'sp', { label: top.name }) + `<button class="chip" data-act="artist" data-id="${top.id}">See all ${top.count} songs</button>` : '')
+      + (x.latest.length ? '<h2>Latest releases</h2>' + list(x.latest, 'sl', { label: top.name }) : '')
+      + (x.artists.length > 1 || (x.artists.length && !top) ? '<h2>Artists</h2><div class="hs">' + x.artists.map(a => av(a)).join('') + '</div>' : '')
       + (x.songs.length ? '<h2>' + (top ? 'More songs' : 'Songs') + '</h2>' + list(x.songs, 's', { label: 'Search results' }) : '')
-      + (x.yt.length ? '<h2>More results (YouTube)</h2>' + list(x.yt, 'sy', { label: 'YouTube' }) : '')
-      + (top || x.artists.length || x.albums.length || x.songs.length || x.yt.length ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`);
+      + (x.foreign.length ? '<h2>International</h2>' + list(x.foreign, 'sf', { label: 'International' }) : '')
+      + (x.albums.length ? '<h2>Albums</h2><div class="hs">' + x.albums.map(ac).join('') + '</div>' : '')
+      + (top || x.best || (x.fa && x.fa.length) || x.artists.length || x.songs.length || x.foreign.length ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`);
   } catch { if (n === tok && $('#res')) $('#res').innerHTML = '<p class="er">Couldn’t reach the music source. Check your connection and try again.</p>'; }
 }
 const ch = () => { const c = $('#ch'); if (c) c.innerHTML = st.hist.filter(h => h.includes($('#q').value)).slice(0, 8).map(chip).join(''); };
 const topIds = () => [...new Set([...Object.entries(st.ap).sort((a, b) => b[1] - a[1]).map(([k]) => +k), ...st.fav.map(f => f.artistId).filter(Boolean)])];
 
 /* ---------- views ---------- */
-const moodChips = () => [['all', 'All', '']].concat(MOODS().map(m => [m.key, m.title, m.icon || '']));
-const LANGS = [['all', 'All'], ['ar', 'Arabic'], ['en', 'International']];
+const MOOD_CHIPS = [['all', 'All', ''], ['romantic', 'Romantic', 'heart'], ['sad', 'Sad', 'rain'], ['party', 'Party', 'flame'], ['chill', 'Chill', 'moon'], ['golden', 'Classics', 'disc']];
 const V = {
   home() {
     const offline = !navigator.onLine, rc = st.recent.slice(0, 6); lists.rc = rc; labels.rc = 'Recently played'; rc.forEach(t => byId.set(String(t.id), t));
     const inst = window.__bip && !matchMedia('(display-mode: standalone)').matches ? `<button class="chip gold" data-act="install">${ic('download')}Install BODO on your phone</button>` : '';
-    const head = `<div class="hello"><small>${greet().toUpperCase()}</small><h2>What are we playing?</h2>${inst ? '<div class="inst">' + inst + '</div>' : ''}</div><div class="moods">${LANGS.map(([k, l]) => `<button class="mchip${st.lang === k ? ' on' : ''}" data-act="lang" data-k="${k}">${l}</button>`).join('')}</div><div class="moods">${moodChips().map(([k, l, i]) => `<button class="mchip${st.mood === k ? ' on' : ''}" data-act="mood" data-k="${k}">${i ? ic(i) : ''}${l}</button>`).join('')}</div>`;
+    const head = `<div class="hello"><small>${greet().toUpperCase()}</small><h2>What are we playing?</h2>${inst ? '<div class="inst">' + inst + '</div>' : ''}</div><div class="moods">${MOOD_CHIPS.map(([k, l, i]) => `<button class="mchip${st.mood === k ? ' on' : ''}" data-act="mood" data-k="${k}">${i ? ic(i) : ''}${l}</button>`).join('')}</div>`;
         const grid = rc.length ? '<div class="grid">' + rc.map((t, i) => `<div class="gc" data-act="play" data-c="rc" data-i="${i}">${art(t)}<b>${esc(t.title)}</b></div>`).join('') + '</div>' : '';
     if (offline) {
       const d = tracksOf(off.all());
@@ -208,47 +202,47 @@ const V = {
     }
     const k = rtok, ok = () => k === rtok && st.view === 'home';
     if (st.mood !== 'all') {
-      const m = MOODS().find(x => x.key === st.mood) || MOODS()[0];
+      const m = api.MOODS.find(x => x.key === st.mood) || api.MOODS[0];
       el.innerHTML = head + heroCard(m, 'Mood mix') + '<div id="ml"><p class="ld">Building your mix…</p></div>';
       api.buildMix(m).then(l => { if (ok() && $('#ml')) $('#ml').innerHTML = list(l, 'mx', { label: m.title }); }).catch(() => { if (ok() && $('#ml')) $('#ml').innerHTML = '<p class="er">Couldn’t build this mix. Check your connection.</p>'; });
       return;
     }
-    const lg = st.lang;
-    el.innerHTML = head + '<div id="hr"><div class="hero2 sk"></div></div>' + grid + '<div id="mx"></div><div id="t10"><p class="ld">Loading what’s trending…</p></div><div id="ta"></div><div id="tu"></div><div id="tart"></div><div id="talb"></div><h2>Moods and genres</h2><div class="hs">' + MOODS().map(mixCard).join('') + '</div><div id="pa"></div><div id="tw"></div>' + (st.fav.length ? '<h2>Your favorites</h2>' + list(st.fav.slice(0, 3), 'hf', { label: 'Favorites' }) : '');
-    const feat = (title, names) => `<h2>${title}</h2><div class="hs">` + api.shuffle(names, api.rng(new Date().toDateString() + title)).slice(0, 14).map(avf).join('') + '</div>';
-    $('#pa').innerHTML = (lg !== 'en' ? feat('Popular Arab artists', api.FEATURED) : '') + (lg !== 'ar' ? feat('Popular international artists', api.FEATURED_INTL) : '');
-    api.mixSpecs(topIds(), lg).then(sp => { if (!ok()) return; const first = sp[0] || MOODS()[0]; $('#hr').innerHTML = heroCard(first, Object.keys(st.ap).length ? 'Made for you · refreshed today' : 'Fresh today'); if (sp.length > 1) $('#mx').innerHTML = '<h2>Made for you</h2><div class="hs">' + sp.slice(1).map(mixCard).join('') + '</div>'; })
-      .catch(() => { if (ok()) $('#hr').innerHTML = heroCard(MOODS()[0], 'Mood mix'); });
-    api.home(lg).then(h => {
-      if (!ok()) return;
-      $('#t10').innerHTML = '';
-      const sh = (id, title, arr) => { if (arr && arr.length) $('#' + id).innerHTML = `<h2>${title}</h2>` + list(arr.slice(0, 10), id, { num: true, label: title }); };
-      if (lg === 'en') { sh('t10', 'Top USA', h.usa); sh('ta', 'Top UK', h.uk); sh('tw', 'Top worldwide', h.world); }
-      else { sh('t10', 'Trending in Egypt', h.egypt); sh('ta', 'Trending in the Arab world', h.arab); if (lg === 'all') { sh('tu', 'Top USA', h.usa); sh('tw', 'Top worldwide', h.world); } }
-      if (h.artists.length) $('#tart').innerHTML = '<h2>Trending artists</h2><div class="hs">' + h.artists.map(a => av(a)).join('') + '</div>';
-      if (h.albums.length) $('#talb').innerHTML = '<h2>Popular albums</h2><div class="hs">' + h.albums.map(ac).join('') + '</div>';
-      if (!$('#t10').innerHTML && !h.songs.length) $('#t10').innerHTML = '<p class="er">Couldn’t load what’s trending. Check your connection.</p>';
-    }).catch(() => { if (ok()) $('#t10').innerHTML = '<p class="er">Couldn’t load what’s trending. Check your connection.</p>'; });
+    el.innerHTML = head + '<div id="hr"><div class="hero2 sk"></div></div>' + grid + '<div id="t10"></div><div id="pa"></div><div id="fa"></div><div id="mx"></div><h2>Moods and genres</h2><div class="hs">' + api.MOODS.map(mixCard).join('') + '</div><div id="na"></div>' + (st.fav.length ? '<h2>Your favorites</h2>' + list(st.fav.slice(0, 3), 'hf', { label: 'Favorites' }) : '');
+    $('#fa').innerHTML = '<h2>International artists</h2><div class="hs">' + api.FOREIGN_ARTISTS.map(avf).join('') + '</div>';
+    api.mixSpecs(topIds()).then(sp => { if (!ok()) return; const first = sp[0] || api.MOODS[0]; $('#hr').innerHTML = heroCard(first, 'Made for you · refreshed today'); if (sp.length > 1) $('#mx').innerHTML = '<h2>Made for you</h2><div class="hs">' + sp.slice(1).map(mixCard).join('') + '</div>'; })
+      .catch(() => { if (ok()) $('#hr').innerHTML = heroCard(api.MOODS[0], 'Mood mix'); });
+    api.home().then(h => { if (!ok()) return; const top = api.dedupe(h.songs).slice(0, 10); if (top.length) $('#t10').innerHTML = '<h2>Top 10 today</h2>' + list(top, 't10', { num: true, label: 'Top 10 today' }); if (h.albums.length) $('#na').innerHTML = '<h2>New albums</h2><div class="hs">' + h.albums.slice(0, 10).map(ac).join('') + '</div>'; })
+      .catch(() => { if (ok()) $('#t10').innerHTML = '<p class="er">Couldn’t load songs. Check your connection.</p>'; });
+    api.directory().then(d => {
+      if (!ok() || !d.length) return; const by = new Map(d.map(a => [a.id, a]));
+      let arts = topIds().map(id => by.get(id)).filter(Boolean).slice(0, 10); const loved = arts.length;
+      if (arts.length < 8) arts = arts.concat(d.slice(0, 14).filter(a => !arts.some(x => x.id === a.id))).slice(0, 12);
+      $('#pa').innerHTML = `<h2>${loved ? 'Artists you love' : 'Popular artists'}</h2><div class="hs">` + arts.map((a, i) => av(a, i < loved)).join('') + '</div>';
+    }).catch(() => {});
   },
   search() { el.innerHTML = `<h2 class="g">Search</h2><input id="q" type="search" dir="auto" placeholder="Artists, songs or albums" value="${esc(st.q)}" enterkeyhint="search" autocomplete="off"><div class="chips" id="ch"></div><div id="res"></div>`; ch(); run(st.q); },
   async artist(id) {
     el.innerHTML = backBar() + '<p class="ld">Loading…</p>'; const k = rtok;
     try {
       const a = await api.artist(id); if (k !== rtok) return;
-      const pop = a.songs.slice(0, 10), pic = a.big || a.cover;
-      el.innerHTML = backBar() + `<div class="hero">${pic ? `<img class="c" src="${esc(pic)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}">${initial(a.name)}</div>`}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.fans ? kfmt(a.fans) + ' fans' : ''}${a.fans && a.albums.length ? ' · ' : ''}${a.albums.length ? a.albums.length + ' albums' : ''}</small></div></div>`
-        + (a.songs.length ? acts('ar') : '') + (pop.length ? '<h2>Popular</h2>' + list(pop, 'ap', { num: true, label: a.name }) : '<p class="e">No songs found for this artist right now.</p>')
-        + (a.albums.length ? '<h2>Albums</h2><div class="hs">' + a.albums.map(ac).join('') + '</div>' : '')
-        + (a.singles.length ? '<h2>Singles and EPs</h2><div class="hs">' + a.singles.map(ac).join('') + '</div>' : '')
-        + (a.related.length ? '<h2>Fans also like</h2><div class="hs">' + a.related.map(r => av(r)).join('') + '</div>' : '')
-        + (a.songs.length > 10 ? '<h2>All songs</h2>' + list(a.songs, 'ar', { label: a.name }) : (lists.ar = a.songs, labels.ar = a.name, a.songs.forEach(t => byId.set(String(t.id), t)), ''));
+      const pop = a.songs.slice().sort((x, y) => y.plays - x.plays).slice(0, 10), late = a.songs.slice().sort((x, y) => y.id - x.id).filter(s => !pop.some(p => p.id === s.id)).slice(0, 5);
+      el.innerHTML = backBar() + `<div class="hero">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}">${initial(a.name)}</div>`}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs${a.albums.length ? ' · ' + a.albums.length + ' albums' : ''}</small></div></div>`
+        + acts('ar') + '<h2>Popular</h2>' + list(pop, 'ap', { label: a.name }) + (late.length ? '<h2>Latest releases</h2>' + list(late, 'al2', { label: a.name }) : '') + (a.albums.length ? '<h2>Albums</h2><div class="hs">' + a.albums.map(ac).join('') + '</div>' : '') + '<h2>All songs</h2>' + list(a.songs, 'ar', { label: a.name });
+    } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
+  },
+  async fartist(name) {
+    el.innerHTML = backBar() + '<p class="ld">Loading…</p>'; const k = rtok;
+    try {
+      const a = await api.foreignArtist(name); if (k !== rtok) return;
+      el.innerHTML = backBar() + `<div class="hero">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}">${initial(a.name)}</div>`}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs</small></div></div>`
+        + (a.songs.length ? acts('fa') + '<h2>Popular</h2>' + list(a.songs.slice(0, 10), 'fp', { label: a.name }) + (a.songs.length > 10 ? '<h2>All songs</h2>' + list(a.songs, 'fa', { label: a.name }) : (lists.fa = a.songs, '')) : '<p class="e">Couldn’t find songs for this artist on the source right now.</p>');
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
   },
   async album(id) {
     el.innerHTML = backBar() + '<p class="ld">Loading…</p>'; const k = rtok;
     try {
       const a = await api.album(id); if (k !== rtok) return;
-      el.innerHTML = backBar() + `<div class="hero">${a.cover ? `<img src="${esc(a.cover)}" alt="">` : `<div class="ph" style="--p:${pcol(a.title)}">${initial(a.title)}</div>`}<div><small>ALBUM${a.year ? ' · ' + a.year : ''}</small><h2>${esc(a.title)}</h2>${a.artistId ? `<small class="lnk" data-act="artist" data-id="${a.artistId}">${esc(a.artist)}</small>` : `<small>${esc(a.artist)}</small>`}</div></div>` + acts('al') + list(a.songs, 'al', { num: true, label: a.title });
+      el.innerHTML = backBar() + `<div class="hero">${a.cover ? `<img src="${esc(a.cover)}" alt="">` : `<div class="ph" style="--p:${pcol(a.title)}">${initial(a.title)}</div>`}<div><small>ALBUM${a.year ? ' · ' + a.year : ''}</small><h2>${esc(a.title)}</h2>${a.artistId ? `<small class="lnk" data-act="artist" data-id="${a.artistId}">${esc(a.artist)}</small>` : `<small>${esc(a.artist)}</small>`}</div></div>` + acts('al') + list(a.songs, 'al', { label: a.title });
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this album. Check your connection.</p>'; }
   },
   async mix(s) {
@@ -279,9 +273,8 @@ const V = {
   }
 };
 const NAV = [['home', 'home', 'Home'], ['search', 'search', 'Search'], ['library', 'library', 'Library'], ['favorites', 'heart', 'Favorites'], ['playlists', 'list', 'Playlists']];
-const NAVV = NAV.map(n => n[0]), SUBV = ['artist', 'album', 'mix', 'downloads'];
+const NAVV = NAV.map(n => n[0]), SUBV = ['artist', 'fartist', 'album', 'mix', 'downloads'];
 const renderNav = () => { $('#nav').innerHTML = NAV.map(([k, i, n]) => `<button data-go="${k}" class="${k === st.tab ? 'on' : ''}" aria-label="${n}">${ic(i)}</button>`).join(''); };
-const goName = n => api.findArtist(n).then(a => go('artist', a.id)).catch(() => toast('Couldn’t find this artist'));
 function go(v, arg, o = {}) {
   if (!o.back) { if (SUBV.includes(v)) st.stack.push({ v: st.view, a: st.arg, y: scrollY }); else st.stack = []; }
   st.view = v; st.arg = arg; st.open = null; rtok++;
@@ -310,50 +303,35 @@ bindMS();
 au.addEventListener('playing', () => { const t = st.queue[st.idx]; if (t) msMeta(t, t._lc); bindMS(); });
 
 /* ---------- player ---------- */
-const isReal = () => !!au.src && !au.src.startsWith('data:');
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
+const isReal = () => !au.src.startsWith('data:');
 let unlocked = false; // lets iOS play audio after a short wait
-document.addEventListener('click', () => { if (unlocked) return; unlocked = true; au.unlock(); au.warm(); }, { capture: true });
+document.addEventListener('click', () => { if (unlocked) return; unlocked = true; if (!au.src) { au.src = SILENT; au.play().then(() => { if (!isReal()) au.pause(); }).catch(() => {}); } }, { capture: true });
 
 function play(l, i, label) { st.queue = l.slice(); st.idx = i; st.fails = 0; st.src = label || 'Your queue'; load(); }
 let lt = 0;
-// Online song: ask for its YouTube video and play it. If YouTube forbids playing that video inside other apps, try another copy of the same song (up to 3 more).
-async function playOnline(t, my) {
-  const tried = new Set(), first = await api.videoId(t); let id = first;
-  for (let k = 0; id && k < 4; k++) {
-    tried.add(id);
-    try { await au.start({ yt: id }); if (id !== first) api.rememberVideo(t, id); return; }
-    catch (e) {
-      if (e.abort || my !== lt || !e.embed) throw e;
-      id = await api.altVideo(t, tried).catch(() => '');
-    }
-  }
-  const e = new Error('no playable copy'); e.why = 'YouTube blocks every copy I found'; throw e;
-}
 async function load() {
   const t = st.queue[st.idx]; if (!t) return; const my = ++lt; st.err = ''; msMeta(t, t._lc); drawP();
   try {
-    let local = '';
-    if (off.has(t.id)) { const u = await off.url(t.id); if (u) { local = u.audio; t._lc = u.cover; } }
+    let src = '';
+    if (off.has(t.id)) { const u = await off.url(t.id); if (u) { src = u.audio; t._lc = u.cover; } }
+    if (!src) {
+      if (!api.ready(t)) { if (!navigator.onLine) throw new Error('offline'); await api.resolve(t); }
+      src = t.play || t.mp3;
+    }
     if (my !== lt) return;
-    msMeta(t, t._lc); drawP();
-    if (local) await au.start({ url: local });       // downloaded: plain audio, works offline and with the screen locked
-    else { if (!navigator.onLine) throw new Error('offline'); await playOnline(t, my); }
-    if (my !== lt) return;
-    st.fails = 0;
+    msMeta(t, t._lc); au.src = src; drawP(); await au.play(); st.fails = 0;
   } catch (e) {
-    if (my !== lt || e.abort || e.name === 'AbortError') return;
-    const skip = e.message !== 'offline' && ++st.fails <= 3; // after 3 songs in a row fail we stop skipping, and say so
-    const why = e.why ? ' (' + e.why + ')' : '';
-    st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : skip ? 'Couldn’t play this song' + why + '. Skipping…' : 'Couldn’t play this song' + why + '. Tap next to try another one.';
-    au.pause(); drawP(); // pause so the button shows Play, not Pause
-    if (skip) setTimeout(() => { if (my === lt) next(true); }, 1200);
+    if (my !== lt || e.name === 'AbortError') return;
+    st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : 'Couldn’t play this song. Skipping…'; drawP();
+    if (e.message !== 'offline' && ++st.fails <= 3) setTimeout(() => { if (my === lt) next(true); }, 1200);
     return;
   }
   if (my !== lt) return;
   st.recent = [t, ...st.recent.filter(x => x.id !== t.id)].slice(0, 30); S('recent', st.recent);
   if (t.artistId) { st.ap[t.artistId] = (st.ap[t.artistId] || 0) + 1; S('ap', st.ap); }
   drawP();
-  [st.queue[st.idx + 1], st.queue[st.idx + 2]].forEach(nx => { if (nx && navigator.onLine && !off.has(nx.id)) api.videoId(nx).catch(() => {}); }); // look up the next two songs while this one plays
+  const nx = st.queue[st.idx + 1]; if (nx && !api.ready(nx) && navigator.onLine && !off.has(nx.id)) api.resolve(nx).catch(() => {}); // get the next song ready
   if (st.queue.length - st.idx <= 3) extend();
 }
 
@@ -364,13 +342,10 @@ async function radioTracks() {
   const cur = st.queue[st.idx];
   const add = (arr, k) => { let n = 0; for (const x of api.shuffle(arr)) { if (n >= k) break; if (have.has(key(x))) continue; have.add(key(x)); out.push(x); n++; } };
   const pop = arr => arr.slice().sort((a, b) => b.plays - a.plays).slice(0, Math.max(15, arr.length / 3 | 0));
-  if (cur?.artistId) {
-    const a = await api.artist(cur.artistId).catch(() => null);
-    if (a) { add(pop(a.songs), 6); for (const r of api.shuffle(a.related).slice(0, 2)) add(pop(await api.artistSongs(r.id).catch(() => [])), 3); }
-  }
+  if (cur?.artistId) add(pop(await api.artistSongs(cur.artistId).catch(() => [])), 7);
   const pool = topIds().filter(id => id !== cur?.artistId);
   for (const id of api.shuffle(pool).slice(0, 2)) add(pop(await api.artistSongs(id).catch(() => [])), 4);
-  const h = await api.home(st.lang).catch(() => null); if (h) add(h.songs, 4);
+  const h = await api.home().catch(() => null); if (h) add(h.songs, 4);
   return api.shuffle(out);
 }
 async function extend() {
@@ -443,20 +418,19 @@ document.addEventListener('click', e => {
       ({
         dl: () => { if (off.has(x.id)) { if (confirm('Remove this download?')) off.remove(x.id).then(() => { unmarkDl(x.id); toast('Download removed'); if (st.view === 'downloads') go('downloads', null, { back: 1, y: scrollY }); }); } else enqueue([x]); },
         pl: () => addToPlaylist(x), next: () => queueAdd(x, true), queue: () => queueAdd(x, false),
-        artist: () => { $('#full').hidden = true; go('artist', x.artistId); }, fartist: () => { $('#full').hidden = true; goName(x.fa); }, share: () => share(x),
+        artist: () => { $('#full').hidden = true; go('artist', x.artistId); }, fartist: () => { $('#full').hidden = true; go('fartist', x.fa); }, share: () => share(x),
         rm: () => { st.pl[sheetC.slice(3)].splice(sheetI, 1); S('pl', st.pl); V.playlists(); }
       }[d.a] || (() => {}))();
     },
     q: () => { st.q = d.q; go('search'); },
     mood: () => { st.mood = d.k; go('home'); },
-    lang: () => { st.lang = d.k; S('lang', st.lang); st.mood = 'all'; go('home'); },
     plnew: () => { const k = (prompt('New playlist name') || '').trim(); if (k) { st.pl[k] = st.pl[k] || []; S('pl', st.pl); V.playlists(); } },
     plopen: () => { st.open = d.n; V.playlists(); },
     pldel: () => { if (confirm('Delete this playlist?')) { delete st.pl[d.n]; S('pl', st.pl); st.open = null; V.playlists(); } },
     back: () => { st.open = null; V.playlists(); },
     goback: () => back(),
     artist: () => { $('#full').hidden = true; go('artist', +d.id); },
-    fartist: () => { $('#full').hidden = true; goName(d.n); },
+    fartist: () => { $('#full').hidden = true; go('fartist', d.n); },
     album: () => go('album', +d.id),
     mixopen: () => { const s = mixOf(); if (s) go('mix', s); },
     mixplay: () => buildPlay(false), mixshuf: () => buildPlay(true),
@@ -485,7 +459,7 @@ document.addEventListener('click', e => {
 let dt;
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q), 350); }
+  if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q), 450); }
   else if (t.id === 'seek') au.currentTime = t.value;
 });
 document.addEventListener('change', e => { if (e.target.id === 'q' && st.q.length > 1) { st.hist = [st.q, ...st.hist.filter(h => h !== st.q)].slice(0, 15); S('hist', st.hist); } });
