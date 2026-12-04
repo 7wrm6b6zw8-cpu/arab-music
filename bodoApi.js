@@ -1,6 +1,6 @@
 // BODO data layer: talks to the Cloudflare Worker (/page proxy), parses Albumaty pages in the browser.
 export const WORKER = 'https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev';
-export const BUILD = 6; // app.js checks this to be sure it is paired with the right version of this file
+export const BUILD = 7; // app.js checks this to be sure it is paired with the right version of this file
 const BASE = 'https://www.albumaty.com', DAY = 864e5, MIN = 6e4;
 
 /* ---------- cache ---------- */
@@ -363,6 +363,80 @@ export async function search(q) {
   return v;
 }
 
+/* ---------- curated hits ----------
+   An editor's list, like Spotify's: [song title, artist] pairs that people really know.
+   Each pair is looked up on Albumaty and used ONLY if the artist matches, so a song the site does not have is skipped.
+   To add a song, add one line: ['title', 'artist'] (write them the way Albumaty spells Arabic names). */
+const ROMANTIC = [['كلي ملكك', 'شيرين'], ['رابع مرة', 'ناصيف زيتون'], ['يتعلموا', 'عمرو دياب'], ['يا روحي', 'أحمد بتشان'], ['بتوحشني', 'فضل شاكر'], ['إنت اختيار', 'تامر حسني'], ['لحظة بعادك', 'رامي جمال'], ['ملكة جمال الكون', 'تامر حسني'], ['هرمون السعادة', 'تامر حسني'], ['تملي معاك', 'عمرو دياب'], ['نور العين', 'عمرو دياب'], ['قمرين', 'عمرو دياب'], ['كل حياتي', 'عمرو دياب'], ['ولا على باله', 'عمرو دياب'], ['عايشالك', 'إليسا'], ['حب كل حياتي', 'إليسا'], ['زيديني عشقا', 'كاظم الساهر'], ['بشرة خير', 'حسين الجسمي'], ['انا مطمن', 'مصطفى قمر']];
+const TAMER_A = [['حبك رزق', 'تامر عاشور'], ['انا مكرهتوش', 'تامر عاشور'], ['انت اخترت', 'تامر عاشور'], ['جدع', 'تامر عاشور'], ['جوة فى قلبى', 'هشام عباس'], ['نارى نارى', 'هشام عباس']];
+export const CURATED = {
+  romantic: ROMANTIC,
+  sad: [...TAMER_A, ['ليلي نهاري', 'عمرو دياب'], ['زيديني عشقا', 'كاظم الساهر'], ['قارئة الفنجان', 'عبد الحليم حافظ'], ['الأطلال', 'أم كلثوم'], ['أنت عمري', 'أم كلثوم'], ['بتوحشني', 'فضل شاكر']],
+  heartbreak: [...TAMER_A, ['ليلي نهاري', 'عمرو دياب'], ['الأطلال', 'أم كلثوم'], ['قارئة الفنجان', 'عبد الحليم حافظ'], ['بتوحشني', 'فضل شاكر']],
+  chill: [['تملي معاك', 'عمرو دياب'], ['نور العين', 'عمرو دياب'], ['زيديني عشقا', 'كاظم الساهر'], ['كيفك إنت', 'فيروز'], ['سألوني الناس', 'فيروز'], ['نسم علينا الهوا', 'فيروز'], ['جانا الهوى', 'عبد الحليم حافظ'], ['الأماكن', 'محمد عبده'], ['بشرة خير', 'حسين الجسمي'], ['لحظة بعادك', 'رامي جمال']],
+  egy: [...ROMANTIC.slice(0, 14), ...TAMER_A.slice(0, 4), ['فيرس', 'محمد رمضان'], ['نمبر وان', 'محمد رمضان']],
+  fresh: [['يتعلموا', 'عمرو دياب'], ['يا روحي', 'أحمد بتشان'], ['رابع مرة', 'ناصيف زيتون'], ['لحظة بعادك', 'رامي جمال'], ['ملكة جمال الكون', 'تامر حسني'], ['هرمون السعادة', 'تامر حسني'], ['إنت اختيار', 'تامر حسني'], ['حبك رزق', 'تامر عاشور'], ['فيرس', 'محمد رمضان']],
+  queens: [['آه ونص', 'نانسي عجرم'], ['يا سلام', 'نانسي عجرم'], ['يا طبطب ودلع', 'نانسي عجرم'], ['عايشالك', 'إليسا'], ['حب كل حياتي', 'إليسا'], ['كلي ملكك', 'شيرين'], ['بوس الواوا', 'هيفاء وهبي'], ['أنا هيفا', 'هيفاء وهبي']],
+  lebanese: [['آه ونص', 'نانسي عجرم'], ['يا سلام', 'نانسي عجرم'], ['عايشالك', 'إليسا'], ['كيفك إنت', 'فيروز'], ['سألوني الناس', 'فيروز'], ['نسم علينا الهوا', 'فيروز'], ['بتوحشني', 'فضل شاكر'], ['رابع مرة', 'ناصيف زيتون'], ['بوس الواوا', 'هيفاء وهبي']],
+  khaleeji: [['بشرة خير', 'حسين الجسمي'], ['الأماكن', 'محمد عبده'], ['زيديني عشقا', 'كاظم الساهر']],
+  golden: [['أنت عمري', 'أم كلثوم'], ['الأطلال', 'أم كلثوم'], ['ألف ليلة وليلة', 'أم كلثوم'], ['إنت الحب', 'أم كلثوم'], ['قارئة الفنجان', 'عبد الحليم حافظ'], ['جانا الهوى', 'عبد الحليم حافظ'], ['أهواك', 'عبد الحليم حافظ'], ['نبتدي منين الحكاية', 'عبد الحليم حافظ'], ['زي الهوا', 'عبد الحليم حافظ'], ['كيفك إنت', 'فيروز'], ['سألوني الناس', 'فيروز'], ['نسم علينا الهوا', 'فيروز'], ['ليلة حب', 'فريد الأطرش']],
+  throwback: [['تملي معاك', 'عمرو دياب'], ['نور العين', 'عمرو دياب'], ['ليلي نهاري', 'عمرو دياب'], ['انا مطمن', 'مصطفى قمر'], ['نارى نارى', 'هشام عباس'], ['جوة فى قلبى', 'هشام عباس'], ['أنا هيفا', 'هيفاء وهبي']],
+  party: [['بوس الواوا', 'هيفاء وهبي'], ['نمبر وان', 'محمد رمضان'], ['فيرس', 'محمد رمضان'], ['آه ونص', 'نانسي عجرم'], ['قمرين', 'عمرو دياب']]
+};
+// International hits, searched on MP3.pm through Deezer's real titles (14 random ones per mix)
+export const INTL = [['Shape of You', 'Ed Sheeran'], ['Perfect', 'Ed Sheeran'], ['Thinking Out Loud', 'Ed Sheeran'], ['Blinding Lights', 'The Weeknd'], ['Starboy', 'The Weeknd'], ['Save Your Tears', 'The Weeknd'], ['Someone Like You', 'Adele'], ['Rolling in the Deep', 'Adele'], ['Hello', 'Adele'], ['Believer', 'Imagine Dragons'], ['Thunder', 'Imagine Dragons'], ['Counting Stars', 'OneRepublic'], ['Just the Way You Are', 'Bruno Mars'], ['Shallow', 'Lady Gaga'], ['bad guy', 'Billie Eilish'], ['Levitating', 'Dua Lipa'], ["Don't Start Now", 'Dua Lipa'], ['Love Yourself', 'Justin Bieber'], ['Peaches', 'Justin Bieber'], ['Diamonds', 'Rihanna'], ['We Found Love', 'Rihanna'], ['Yellow', 'Coldplay'], ['Viva La Vida', 'Coldplay'], ['Lose Yourself', 'Eminem'], ['Without Me', 'Eminem'], ['Numb', 'Linkin Park'], ['In the End', 'Linkin Park'], ['Sugar', 'Maroon 5'], ['Memories', 'Maroon 5'], ['Circles', 'Post Malone'], ['Sunflower', 'Post Malone'], ['Shake It Off', 'Taylor Swift'], ['Attention', 'Charlie Puth'], ['Faded', 'Alan Walker'], ['Closer', 'The Chainsmokers'], ["Hips Don't Lie", 'Shakira'], ['Billie Jean', 'Michael Jackson']];
+
+// does this song's artist match the artist we want? (Arabic spelling differences are ignored)
+const sameArtist = (a, b) => { const x = norm(a), y = norm(b); if (!x || !y) return false; return x === y || x.includes(y) || y.includes(x) || artistSim(a, b) >= .8; };
+const AR_BAD = /(ريمكس|كاريوكي|بدون موسيقى|instrumental|remix|karaoke|live|لايف|حفلة)/i; // another version of the song, not the original
+// the best copy of one song inside a list of songs by the right artist (the most played one, never a remix or karaoke)
+function pickTitle(songs, title) {
+  const sn = norm(title); if (!sn) return null;
+  const wantBad = AR_BAD.test(title);
+  const ok = songs.filter(t => { const tn = norm(t.title); return tn === sn || tn.startsWith(sn + ' ') || (sn.startsWith(tn + ' ') && tn.split(' ').length >= 2); });
+  const good = ok.filter(t => wantBad || !AR_BAD.test(t.title));
+  good.sort((a, b) => ((norm(b.title) === sn) - (norm(a.title) === sn)) || (b.plays - a.plays));
+  return good[0] || null;
+}
+async function runPool(items, n, fn) { // run fn on every item, at most n at a time
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+// find one curated song on Albumaty: first on the artist's own page, then through the site search
+const seedKey = (t, a) => 'cu' + norm(t).replace(/ /g, '_').slice(0, 40) + '~' + norm(a).replace(/ /g, '_').slice(0, 30);
+export const findSeed = ([title, artistName]) => cached(seedKey(title, artistName), 14 * DAY, async () => {
+  const dir = await directory().catch(() => []);
+  const same = dir.filter(a => sameArtist(a.name, artistName)).sort((a, b) => (norm(b.name) === norm(artistName)) - (norm(a.name) === norm(artistName)));
+  for (const a of same.slice(0, 2)) {
+    const hit = pickTitle(await artistSongs(a.id).catch(() => []), title);
+    if (hit) return { s: hit };
+  }
+  const found = (await doc('search.php?q=' + encodeURIComponent(title)).then(d => parseSongs(d)).catch(() => [])).filter(t => sameArtist(t.artist, artistName));
+  const hit = pickTitle(found, title);
+  return { s: hit || null };
+}).then(r => r && r.s ? { ...r.s, mp3: null } : null);
+export async function curatedSongs(key, r = Math.random) {
+  const seeds = CURATED[key]; if (!seeds || !seeds.length) return [];
+  const uniq = []; const seen = new Set();
+  for (const sd of seeds) { const k = sd.join('|'); if (!seen.has(k)) { seen.add(k); uniq.push(sd); } }
+  const found = (await runPool(uniq, 4, sd => findSeed(sd).catch(() => null))).filter(Boolean);
+  return dedupe(found);
+}
+
+/* ---------- quality: "popular AND recent", not just "played a lot years ago" ----------
+   plays alone favors songs that had years to collect plays; a song's id is higher the newer it is on the site.
+   mode: hit = popular + recent, new = newest popular, old = popular but older, plays = pure popularity */
+const MODE_W = { hit: [.6, .4], new: [.4, .6], old: [.7, .3], plays: [1, 0] };
+export function bestOf(l, mode = 'hit', k = 12) {
+  const n = l.length; if (n < 2) return l.slice();
+  const P = new Map(l.slice().sort((a, b) => b.plays - a.plays).map((t, i) => [t.id, 1 - i / (n - 1)]));
+  const R = new Map(l.slice().sort((a, b) => a.id - b.id).map((t, i) => [t.id, i / (n - 1)]));
+  const [wp, wr] = MODE_W[mode] || MODE_W.hit;
+  const sc = t => wp * P.get(t.id) + wr * (mode === 'old' ? 1 - R.get(t.id) : R.get(t.id));
+  return l.slice().sort((a, b) => sc(b) - sc(a)).slice(0, k);
+}
+
 /* ---------- mixes: daily mixes, moods and genres (they refresh every day, or on demand) ---------- */
 const pack = l => l.map(t => [t.id, t.title, t.plays || 0, t.duration || 0, t.artist || '', t.artistId || null]);
 const unpack = l => l.map(([id, title, plays, duration, artist, artistId]) => ({ id, title, plays, duration, artist, artistId, album: '', cover: '', mp3: null }));
@@ -409,30 +483,46 @@ export async function mixSpecs(topIds) { // personal mixes, built from what you 
   specs.push({ key: 'new', title: 'New Releases', kind: 'new', sub: 'Fresh songs this week', hue: 150 });
   return specs;
 }
+const KNOWN = 200; // the directory lists the big artists first: songs by artists beyond this are rarely songs people know
+const mixMode = spec => spec.era === 'old' ? 'old' : spec.era === 'new' ? 'new' : spec.key === 'golden' ? 'plays' : 'hit';
+async function intlMix(spec, r) {
+  const picks = shuffle(INTL, r).slice(0, 14);
+  const got = (await runPool(picks, 4, ([title, who]) => foreignSearch(title + ' ' + who).then(x => x.best ? { ...x.best, title, artist: who, fa: who } : null).catch(() => null))).filter(Boolean);
+  if (got.length >= 8) return shuffle(dedupe(got), r);
+  const lists = await Promise.all(['https://mp3.pm/', 'https://mp3.pm/top/rap/', 'https://mp3.pm/top/dance_house/'].map(p => cached('ft2' + p, 6 * 60 * MIN, async () => parseExt(await extDoc(p))).catch(() => [])));
+  return shuffle(dedupe([...got, ...lists.flat()]), r).slice(0, 40);
+}
 export async function buildMix(spec) {
-  if (spec.kind === 'intl') {
-    const r = rng(spec.key + (spec.seed || dayKey()));
-    const lists = await Promise.all(['https://mp3.pm/', 'https://mp3.pm/top/rap/', 'https://mp3.pm/top/dance_house/'].map(p => cached('ft2' + p, 6 * 60 * MIN, async () => parseExt(await extDoc(p))).catch(() => [])));
-    return shuffle(dedupe(lists.flat()), r).slice(0, 40);
-  }
-  if (spec.kind === 'new') return dedupe(await newSongs()).slice(0, 40);
   const r = rng(spec.key + (spec.seed || dayKey()));
+  if (spec.kind === 'intl') return intlMix(spec, r);
+  if (spec.kind === 'new') { // fresh uploads, but only by artists people actually know
+    const [all, dir] = await Promise.all([newSongs(), directory().catch(() => [])]);
+    const known = new Set(dir.slice(0, KNOWN).map(a => a.id)), l = dedupe(all);
+    const good = l.filter(t => t.artist && (!known.size || known.has(t.artistId)));
+    return (good.length >= 8 ? good : l.filter(t => t.artist)).slice(0, 40);
+  }
   const byPlays = l => dedupe(l).sort((a, b) => b.plays - a.plays);
+  const mode = mixMode(spec);
   const ids = spec.kind === 'top' ? shuffle((await directory().catch(() => [])).slice(0, 24).map(a => a.id), r).slice(0, 12)
     : spec.lead ? spec.ids : shuffle(spec.ids || spec.artists || [], r).slice(0, 6);
-  const [lists, pages, words] = await Promise.all([
+  const [lists, pages, picked] = await Promise.all([
     Promise.all(ids.map(id => artistSongs(id).catch(() => []))),
     Promise.all((spec.pages || []).map(p => pageSongs(p).catch(() => []))),
-    Promise.all(shuffle(spec.words || [], r).slice(0, 2).map(w => wordSongs(w).catch(() => [])))
+    curatedSongs(spec.key, r).catch(() => [])
   ]);
   if (spec.kind === 'top') return byPlays(lists.flat()).slice(0, 40);
   const out = [];
-  lists.forEach((l, i) => {
-    let s = byPlays(l);
-    if (spec.era) { const o = s.slice().sort((a, b) => a.id - b.id), k = Math.max(5, Math.ceil(o.length * (spec.era === 'old' ? .45 : .25))); s = byPlays(spec.era === 'old' ? o.slice(0, k) : o.slice(-k)); }
-    out.push(...shuffle(s.slice(0, 20), r).slice(0, spec.lead && i === 0 ? 12 : 5));
+  lists.forEach((l, i) => { // from each artist: only songs that are both popular and (for most moods) recent, then a random few of those
+    const clean = dedupe(l.filter(t => !AR_BAD.test(t.title))); // no remixes, karaoke or live copies
+    const best = bestOf(clean, mode, Math.min(12, Math.max(3, Math.ceil(clean.length * .3))));
+    out.push(...shuffle(best, r).slice(0, spec.lead && i === 0 ? 12 : 4));
   });
   pages.forEach(l => out.push(...shuffle(byPlays(l).slice(0, 50), r).slice(0, 14)));
-  words.forEach(l => out.push(...shuffle(l, r).slice(0, 8)));
-  return shuffle(dedupe(out), r).slice(0, 40);
+  if (out.length + picked.length < 20 && spec.words) { // last resort only: a word search returns random songs, so keep just the most played ones that have an artist
+    const w = await Promise.all(shuffle(spec.words, r).slice(0, 2).map(x => wordSongs(x).catch(() => [])));
+    w.forEach(l => out.push(...byPlays(l.filter(t => t.artist)).slice(0, 8)));
+  }
+  const withWho = l => { const a = l.filter(t => t.artist); return a.length >= 15 ? a : l; }; // a row with no artist name looks unfinished
+  const base = withWho(shuffle(dedupe(out), r));
+  return dedupe([...shuffle(picked, r).slice(0, 24), ...base]).slice(0, 40);
 }

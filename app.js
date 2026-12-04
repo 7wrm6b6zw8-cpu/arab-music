@@ -1,10 +1,10 @@
-import * as api from './bodoApi.js?v=6';
-import * as off from './offline.js?v=6';
+import * as api from './bodoApi.js?v=7';
+import * as off from './offline.js?v=7';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 6 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 7 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
-const SKIP = ['mp3', '_r', 'play', '_lc', 'exp']; // temporary links are never saved
+const SKIP = ['mp3', '_r', 'play', '_lc', 'exp', '_auto']; // temporary links are never saved
 const S = (k, v) => { try { localStorage.setItem('am_' + k, JSON.stringify(v, (key, val) => SKIP.includes(key) ? undefined : val)); } catch {} };
 const st = { fav: L('fav', []), recent: L('recent', []), pl: L('pl', {}), hist: L('hist', []), ap: L('ap', {}), queue: [], idx: -1, shuf: false, rep: 0, view: 'home', arg: null, tab: 'home', stack: [], open: null, q: '', err: '', ext: false, fails: 0, mood: 'all', src: '', sleep: 0, sleepMin: 0 };
 const au = new Audio(); au.preload = 'none';
@@ -65,11 +65,11 @@ const avf = n => `<div class="av" data-act="fartist" data-n="${esc(n)}"><div cla
 const ac = a => `<div class="ac" data-act="album" data-id="${a.id}">${a.cover ? `<img src="${esc(a.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(a.title)}">${initial(a.title)}</div>`}<b>${esc(a.title)}</b><small>${esc([a.year, a.artist].filter(Boolean).join(' · '))}</small></div>`;
 const mixCard = s => { mixReg.set(s.key, s); const g = grad(s.key); return `<div class="mc" data-act="mixopen" data-k="${esc(s.key)}" style="--c1:${g[0]};--c2:${g[1]}"><b>${esc(s.title)}</b><small>${esc(s.sub || '')}</small></div>`; };
 const heroCard = (s, badge) => { mixReg.set(s.key, s); const g = grad(s.key); return `<div class="hero2" data-act="mixopen" data-k="${esc(s.key)}" style="--c1:${g[0]};--c2:${g[1]}"><span class="badge">${ic('sparkle')}${esc(badge)}</span><h2>${esc(s.title)}</h2><p>${esc(s.sub || '')}</p><div class="hact"><button class="pbtn" data-act="mixplay" data-k="${esc(s.key)}" aria-label="Play">${ic('play')}</button><button class="sbtn" data-act="mixshuf" data-k="${esc(s.key)}" aria-label="Shuffle">${ic('shuf')}</button><span class="cnt">About 40 songs</span></div></div>`; };
+const whoOf = t => t.artistId ? `<span class="lnk" data-act="artist" data-id="${t.artistId}">${esc(t.artist)}</span>` : t.fa ? `<span class="lnk" data-act="fartist" data-n="${esc(t.fa)}">${esc(t.artist)}</span>` : esc(t.artist);
+const smallOf = t => (off.has(t.id) ? `<i class="dlm">${ic('dlok')}</i>` : '') + [t.artist ? whoOf(t) : '', t.album ? esc(t.album) : ''].filter(Boolean).join(' · ');
 const row = (t, c, i, o) => {
   const a = `data-c="${esc(c)}" data-i="${i}"`, f = isFav(t);
-  const who = t.artistId ? `<span class="lnk" data-act="artist" data-id="${t.artistId}">${esc(t.artist)}</span>` : t.fa ? `<span class="lnk" data-act="fartist" data-n="${esc(t.fa)}">${esc(t.artist)}</span>` : esc(t.artist);
-  const dlm = off.has(t.id) ? `<i class="dlm">${ic('dlok')}</i>` : '';
-  return `<div class="row${isCur(t) ? ' cur' : ''}" data-id="${t.id}">${o.num ? `<span class="n">${i + 1}</span>` : ''}${art(t)}<div class="m" data-act="play" ${a}><b>${esc(t.title)}</b><small>${dlm}${who}${t.album ? ' · ' + esc(t.album) : ''}</small></div><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><button data-act="fav" ${a} class="${f ? 'on' : ''}" aria-label="Favorite">${ic(f ? 'heartF' : 'heart')}</button><button data-act="more" ${a} aria-label="More">${ic('dots')}</button></div>`;
+  return `<div class="row${isCur(t) ? ' cur' : ''}" data-id="${t.id}">${o.num ? `<span class="n">${i + 1}</span>` : ''}${art(t)}<div class="m" data-act="play" ${a}><b>${esc(t.title)}</b><small${t.artist ? '' : ' class="noa"'}>${smallOf(t)}</small></div><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><button data-act="fav" ${a} class="${f ? 'on' : ''}" aria-label="Favorite">${ic(f ? 'heartF' : 'heart')}</button><button data-act="more" ${a} aria-label="More">${ic('dots')}</button></div>`;
 };
 const list = (a, c, o = {}) => { lists[c] = a; labels[c] = o.label || ''; a.forEach(t => byId.set(String(t.id), t)); return a.length ? a.map((t, i) => row(t, c, i, o)).join('') : `<p class="e">${o.empty || 'Nothing here yet. Tap the heart next to any song to save it.'}</p>`; };
 const chip = n => `<button class="chip" data-act="q" data-q="${esc(n)}">${esc(n)}</button>`;
@@ -84,12 +84,18 @@ const lzRun = f => { lzQ.push(f); lzPump(); };
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const n = e.target; io.unobserve(n);
   const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.src = u; im.alt = ''; im.className = n.dataset.cls || ''; n.replaceWith(im); };
-  if (n.dataset.lz) { const t = byId.get(n.dataset.lz); if (t && navigator.onLine) lzRun(() => api.resolve(t).then(() => swap(t.cover || t.fb)).catch(() => {})); }
+  if (n.dataset.lz) { const t = byId.get(n.dataset.lz); if (t && navigator.onLine) lzRun(() => api.resolve(t).then(() => { swap(t.cover || t.fb); fillWho(t); }).catch(() => {})); }
   else if (n.dataset.az && navigator.onLine) api.artist(+n.dataset.az).then(a => swap(a.cover)).catch(() => {});
   else if (n.dataset.fz && navigator.onLine) api.foreignInfo(n.dataset.fz).then(a => swap(a.picture)).catch(() => {});
 }), { rootMargin: '250px' });
+const fillWho = t => { // a song row that had no artist gets it as soon as the song page has been read
+  if (!t.artist) return;
+  document.querySelectorAll(`.row[data-id="${t.id}"] .m small.noa`).forEach(n => { n.classList.remove('noa'); n.innerHTML = smallOf(t); });
+  document.querySelectorAll(`.q[data-id="${t.id}"] .qm small`).forEach(n => { n.textContent = t.artist; });
+};
 const lazy = () => document.querySelectorAll('.ph[data-lz],.ph[data-az],.ph[data-fz]').forEach(n => { if (!n.__o) { n.__o = 1; io.observe(n); } });
 new MutationObserver(lazy).observe(el, { childList: true, subtree: true });
+new MutationObserver(lazy).observe($('#full'), { childList: true, subtree: true }); // queue thumbnails in the full player
 document.addEventListener('error', e => { // a picture that can't load (offline) becomes a colored tile
   const n = e.target; if (!n || n.tagName !== 'IMG' || n.dataset.bad) return; n.dataset.bad = 1;
   const d = document.createElement('div'); d.className = 'ph' + (n.className ? ' ' + n.className : ''); d.style.setProperty('--p', pcol(n.src)); d.textContent = '♪'; n.replaceWith(d);
@@ -135,9 +141,25 @@ function openSheet(t, c, i) {
   const s = $('#sheet'); s.hidden = false; requestAnimationFrame(() => s.classList.add('open'));
 }
 const closeSheet = () => { const s = $('#sheet'); s.classList.remove('open'); setTimeout(() => { if (!s.classList.contains('open')) s.hidden = true; }, 230); };
-function addToPlaylist(t) {
-  const k = (prompt('Playlist name' + (Object.keys(st.pl).length ? '\nPlaylists: ' + Object.keys(st.pl).join(', ') : '')) || '').trim(); if (!k) return;
-  st.pl[k] = st.pl[k] || []; if (!st.pl[k].some(x => x.id === t.id)) st.pl[k].push(t); S('pl', st.pl); toast('Added to ' + k);
+const plCover = n => { // playlist cover: 2x2 mosaic of its songs' covers, one cover, or a colored tile
+  const cs = (st.pl[n] || []).map(x => x.cover).filter(Boolean);
+  if (cs.length >= 4) return `<div class="mos">${cs.slice(0, 4).map(c => `<img src="${esc(c)}" alt="">`).join('')}</div>`;
+  if (cs.length) return `<img src="${esc(cs[0])}" alt="">`;
+  return `<div class="ph" style="--p:${pcol(n)}">${ic('list')}</div>`;
+};
+function plAdd(k, t) {
+  st.pl[k] = st.pl[k] || [];
+  if (st.pl[k].some(x => x.id === t.id)) return toast('Already in ' + k);
+  st.pl[k].push(t); S('pl', st.pl); toast('Added to ' + k);
+}
+function openPicker(t) { // pick a playlist, or type a name to make a new one (t = null: just make a new one)
+  sheetT = t;
+  const names = Object.keys(st.pl), cnt = n => st.pl[n].length + ' song' + (st.pl[n].length === 1 ? '' : 's');
+  $('#sheet').innerHTML = `<div class="scrim" data-act="sclose"></div><div class="panel">`
+    + (t ? `<div class="shead">${art(t)}<div><b>Add to playlist</b><small>${esc(t.title)}</small></div></div>` : '<div class="shead"><div><b>New playlist</b></div></div>')
+    + `<div class="pnew"><input id="pln" type="text" dir="auto" maxlength="40" placeholder="Playlist name" autocomplete="off" enterkeyhint="done"><button class="chip" data-act="plcreate">${ic('plus')}${t ? 'Create and add' : 'Create'}</button></div>`
+    + names.map(n => { const has = t && st.pl[n].some(x => x.id === t.id); return `<button class="si" data-act="pladd" data-n="${esc(n)}"><span class="plt">${plCover(n)}</span><span>${esc(n)}<small>${cnt(n)}${has ? ' · already added' : ''}</small></span>${has ? ic('check') : ''}</button>`; }).join('') + '</div>';
+  const sh = $('#sheet'); sh.hidden = false; requestAnimationFrame(() => sh.classList.add('open'));
 }
 function queueAdd(t, next) {
   if (!st.queue.length) { play([t], 0, 'Your queue'); return; }
@@ -267,9 +289,11 @@ const V = {
       + list(tr, 'dv', { label: 'Downloads', empty: 'No downloads yet. Tap ⋯ on any song, then “Download for offline”.' });
   },
   playlists() {
-    const n = st.open;
-    if (n && st.pl[n]) el.innerHTML = `<div class="chips"><button class="chip" data-act="back">${ic('back')}Back</button><button class="chip" data-act="pldel" data-n="${esc(n)}">Delete playlist</button></div><h2 class="g">${esc(n)}</h2>` + (st.pl[n].length ? acts('pl:' + n) : '') + list(st.pl[n], 'pl:' + n, { label: n });
-    else el.innerHTML = '<h2 class="g">Playlists</h2><button class="chip" data-act="plnew">' + ic('plus') + 'New playlist</button>' + (Object.keys(st.pl).map(k => `<div class="row" data-act="plopen" data-n="${esc(k)}"><div class="ph" style="--p:${pcol(k)}">${ic('list')}</div><div class="m"><b>${esc(k)}</b><small>${st.pl[k].length} songs</small></div></div>`).join('') || '<p class="e">Create your first playlist, or tap ⋯ on any song and choose “Add to playlist”.</p>');
+    const n = st.open, secs = l => l.reduce((a, x) => a + (x.duration || 0), 0), dur = sec => !sec ? '' : ' · ' + (sec >= 3600 ? Math.floor(sec / 3600) + ' hr ' : '') + Math.round(sec % 3600 / 60) + ' min';
+    if (n && st.pl[n]) el.innerHTML = `<div class="chips"><button class="chip" data-act="back">${ic('back')}Back</button><button class="chip" data-act="pldel" data-n="${esc(n)}">${ic('trash')}Delete playlist</button></div>`
+      + `<div class="hero"><div class="plc">${plCover(n)}</div><div><small>Playlist</small><h2>${esc(n)}</h2><small>${st.pl[n].length} song${st.pl[n].length === 1 ? '' : 's'}${dur(secs(st.pl[n]))}</small></div></div>`
+      + (st.pl[n].length ? acts('pl:' + n) : '') + list(st.pl[n], 'pl:' + n, { label: n, empty: 'This playlist is empty. Tap ⋯ on any song, then “Add to playlist”.' });
+    else el.innerHTML = '<h2 class="g">Playlists</h2><button class="chip" data-act="plnew">' + ic('plus') + 'New playlist</button>' + (Object.keys(st.pl).map(k => `<div class="row" data-act="plopen" data-n="${esc(k)}">${plCover(k)}<div class="m"><b>${esc(k)}</b><small>${st.pl[k].length} song${st.pl[k].length === 1 ? '' : 's'}${dur(secs(st.pl[k]))}</small></div></div>`).join('') || '<p class="e">Create your first playlist, or tap ⋯ on any song and choose “Add to playlist”.</p>');
   }
 };
 const NAV = [['home', 'home', 'Home'], ['search', 'search', 'Search'], ['library', 'library', 'Library'], ['favorites', 'heart', 'Favorites'], ['playlists', 'list', 'Playlists']];
@@ -350,7 +374,7 @@ async function radioTracks() {
 }
 async function extend() {
   if (st.ext) return; st.ext = true;
-  try { const m = await radioTracks(); if (m.length) { st.queue.push(...m); if (!$('#full').hidden) drawP(); } } catch {}
+  try { const m = (await radioTracks()).map(x => ({ ...x, _auto: 1 })); if (m.length) { st.queue.push(...m); if (!$('#full').hidden) drawP(); } } catch {}
   st.ext = false;
 }
 async function next(auto) {
@@ -376,6 +400,16 @@ au.ontimeupdate = () => {
   if (st.sleep && Date.now() >= st.sleep) sleepEnd();
   if (ms && isFinite(au.duration) && au.duration > 0) { try { ms.setPositionState({ duration: au.duration, playbackRate: au.playbackRate || 1, position: Math.min(au.currentTime, au.duration) }); } catch {} }
 };
+const qRow = (x, i) => `<div class="q${i === st.idx ? ' cur' : i < st.idx ? ' done' : ''}" data-act="qplay" data-i="${i}" data-id="${x.id}" role="button">${`<div class="qa">${art(x)}</div>`}<div class="qm"><b>${esc(x.title)}</b><small>${esc(x.artist || '')}</small></div>${i === st.idx ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : `<button class="qx" data-act="qrm" data-i="${i}" aria-label="Remove from queue">${ic('x')}</button>`}</div>`;
+function queueHtml() {
+  const after = st.queue.slice(st.idx + 1), before = st.queue.slice(0, st.idx), hand = after.filter(x => !x._auto).length;
+  let nx = '', auto = false;
+  after.forEach((x, k) => { if (x._auto && !auto) { auto = true; nx += `<div class="qlab">${ic('infinity')}Autoplay · more like this</div>`; } nx += qRow(x, st.idx + 1 + k); });
+  return `<div class="qhead"><h2 id="qh">Queue</h2>${after.length ? '<button class="chip sm" data-act="qclear">Clear up next</button>' : ''}</div>`
+    + '<div class="qlab">Now playing</div>' + qRow(st.queue[st.idx], st.idx)
+    + (hand ? '<div class="qlab">Next up</div>' : '') + nx
+    + (before.length ? '<div class="qlab">Played earlier</div>' + before.map((x, i) => qRow(x, i)).join('') : '');
+}
 function drawP() {
   const t = st.queue[st.idx], m = $('#mini'); m.hidden = !t; if (!t) return;
   if (ms) ms.playbackState = au.paused ? 'paused' : 'playing';
@@ -396,8 +430,8 @@ function drawP() {
       + `<input id="seek" type="range" min="0" max="${au.duration || 0}" step="1" value="${au.currentTime}" dir="ltr"><div class="tm" dir="ltr"><span id="ct">${fmt(au.currentTime)}</span><span id="dt">${fmt(au.duration)}</span></div>`
       + `<div class="ctl" dir="ltr"><button data-act="shuf" class="${st.shuf ? 'on' : ''}" aria-label="Shuffle">${ic('shuf')}</button><button data-act="prev" aria-label="Previous">${ic('prev')}</button><button class="pp" data-act="pp" aria-label="Play or pause">${pl}</button><button data-act="next" aria-label="Next">${ic('next')}</button><button data-act="rep" class="${st.rep ? 'on' : ''}" aria-label="Repeat">${ic(st.rep === 2 ? 'rep1' : 'rep')}</button></div>`
       + `<div class="fchips"><button class="fchip${left ? ' gold' : ''}" data-act="sleep">${ic('moon')}${left ? left + ' min left' : 'Sleep timer'}</button><button class="fchip${has ? ' on' : ''}" data-act="dlnow">${ic(has ? 'dlok' : 'download')}${has ? 'Downloaded' : 'Download'}</button><button class="fchip" data-act="toqueue">${ic('list')}Queue</button></div>`
-      + (nx ? `<div class="upn"><div class="th" style="background:${pcol(nx.title)}"></div><div><small>Up next · Autoplay</small><b>${esc(nx.title)}${nx.artist ? ' · ' + esc(nx.artist) : ''}</b></div>${ic('infinity')}</div>` : '')
-      + '<h2 id="qh">Queue</h2>' + st.queue.map((x, i) => `<div class="q ${i === st.idx ? 'cur' : ''}" data-act="qplay" data-i="${i}">${esc(x.title)} — ${esc(x.artist)}</div>`).join('') + '</div>';
+      + (nx ? `<div class="upn" data-act="toqueue"><div class="th">${art(nx)}</div><div><small>Up next${nx._auto ? ' · Autoplay' : ''}</small><b>${esc(nx.title)}${nx.artist ? ' · ' + esc(nx.artist) : ''}</b></div>${nx._auto ? ic('infinity') : ''}</div>` : '')
+      + queueHtml(t) + '</div>';
   }
 }
 
@@ -417,14 +451,20 @@ document.addEventListener('click', e => {
       const x = sheetT; closeSheet(); if (!x) return;
       ({
         dl: () => { if (off.has(x.id)) { if (confirm('Remove this download?')) off.remove(x.id).then(() => { unmarkDl(x.id); toast('Download removed'); if (st.view === 'downloads') go('downloads', null, { back: 1, y: scrollY }); }); } else enqueue([x]); },
-        pl: () => addToPlaylist(x), next: () => queueAdd(x, true), queue: () => queueAdd(x, false),
+        pl: () => openPicker(x), next: () => queueAdd(x, true), queue: () => queueAdd(x, false),
         artist: () => { $('#full').hidden = true; go('artist', x.artistId); }, fartist: () => { $('#full').hidden = true; go('fartist', x.fa); }, share: () => share(x),
         rm: () => { st.pl[sheetC.slice(3)].splice(sheetI, 1); S('pl', st.pl); V.playlists(); }
       }[d.a] || (() => {}))();
     },
     q: () => { st.q = d.q; go('search'); },
     mood: () => { st.mood = d.k; go('home'); },
-    plnew: () => { const k = (prompt('New playlist name') || '').trim(); if (k) { st.pl[k] = st.pl[k] || []; S('pl', st.pl); V.playlists(); } },
+    plnew: () => openPicker(null),
+    plcreate: () => {
+      const inp = $('#pln'), k = (inp?.value || '').trim().slice(0, 40); if (!k) { inp?.focus(); return; }
+      if (sheetT) plAdd(k, sheetT); else { st.pl[k] = st.pl[k] || []; S('pl', st.pl); toast('Playlist created'); }
+      closeSheet(); if (st.view === 'playlists') V.playlists();
+    },
+    pladd: () => { if (sheetT) plAdd(d.n, sheetT); closeSheet(); if (st.view === 'playlists') V.playlists(); },
     plopen: () => { st.open = d.n; V.playlists(); },
     pldel: () => { if (confirm('Delete this playlist?')) { delete st.pl[d.n]; S('pl', st.pl); st.open = null; V.playlists(); } },
     back: () => { st.open = null; V.playlists(); },
@@ -452,7 +492,9 @@ document.addEventListener('click', e => {
     favnow: () => { if (cur) { toggleFav(cur); drawP(); } },
     dlnow: () => { if (!cur) return; if (off.has(cur.id)) { if (confirm('Remove this download?')) off.remove(cur.id).then(() => { unmarkDl(cur.id); drawP(); }); } else enqueue([cur]); },
     toqueue: () => $('#qh')?.scrollIntoView({ behavior: 'smooth' }),
-    qplay: () => { st.idx = +d.i; load(); }
+    qplay: () => { st.idx = +d.i; load(); },
+    qrm: () => { const i = +d.i; if (i === st.idx || !st.queue[i]) return; st.queue.splice(i, 1); if (i < st.idx) st.idx--; drawP(); },
+    qclear: () => { st.queue.splice(st.idx + 1); toast('Up next cleared'); drawP(); }
   };
   (A[a] || (() => {}))();
 });
@@ -462,6 +504,9 @@ document.addEventListener('input', e => {
   if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q), 450); }
   else if (t.id === 'seek') au.currentTime = t.value;
 });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pln') { e.preventDefault(); $('#sheet [data-act="plcreate"]')?.click(); } });
+// keep the bottom sheet above the iPhone keyboard
+if (window.visualViewport) { const vv = visualViewport, kb = () => document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px'); vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); }
 document.addEventListener('change', e => { if (e.target.id === 'q' && st.q.length > 1) { st.hist = [st.q, ...st.hist.filter(h => h !== st.q)].slice(0, 15); S('hist', st.hist); } });
 addEventListener('offline', () => { toast('You’re offline. Downloaded songs still play.'); if (st.view === 'home') go('home'); });
 addEventListener('online', () => { toast('Back online'); if (st.view === 'home') go('home'); });
