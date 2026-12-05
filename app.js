@@ -1,7 +1,7 @@
-import * as api from './bodoApi.js?v=7';
-import * as off from './offline.js?v=7';
+import * as api from './bodoApi.js?v=8';
+import * as off from './offline.js?v=8';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 7 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 8 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
 const SKIP = ['mp3', '_r', 'play', '_lc', 'exp', '_auto']; // temporary links are never saved
@@ -49,6 +49,7 @@ const P = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   queueadd: '<path d="M4 7h11M4 12h7M4 17h7M17 14v6M14 17h6"/>',
   rain: '<path d="M7 15a4.5 4.5 0 1 1 .9-8.9 5.5 5.5 0 0 1 10.6 2A3.5 3.5 0 0 1 18 15zM9 18l-1 2M13 18l-1 2M17 18l-1 2"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   flame: '<path d="M12 3s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/>',
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
   wifioff: '<path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 3-2M12 20h.01M19 12.5a10 10 0 0 0-8-3"/>'
@@ -60,7 +61,7 @@ $('#hs').innerHTML = ic('search');
 
 /* ---------- building blocks ---------- */
 const art = t => t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(t.title)}"${t.src === 'mp3pm' ? '' : ` data-lz="${t.id}"`}>${initial(t.title)}</div>`;
-const av = (a, ring) => `<div class="av${ring ? ' ring' : ''}" data-act="artist" data-id="${a.id}">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`;
+const av = (a, ring) => `<div class="av${ring ? ' loved' : ''}" data-act="artist" data-id="${a.id}">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`;
 const avf = n => `<div class="av" data-act="fartist" data-n="${esc(n)}"><div class="ph c" style="--p:${pcol(n)}" data-fz="${esc(n)}" data-cls="c">${initial(n)}</div><span>${esc(n)}</span></div>`;
 const ac = a => `<div class="ac" data-act="album" data-id="${a.id}">${a.cover ? `<img src="${esc(a.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(a.title)}">${initial(a.title)}</div>`}<b>${esc(a.title)}</b><small>${esc([a.year, a.artist].filter(Boolean).join(' · '))}</small></div>`;
 const mixCard = s => { mixReg.set(s.key, s); const g = grad(s.key); return `<div class="mc" data-act="mixopen" data-k="${esc(s.key)}" style="--c1:${g[0]};--c2:${g[1]}"><b>${esc(s.title)}</b><small>${esc(s.sub || '')}</small></div>`; };
@@ -210,7 +211,7 @@ const ch = () => { const c = $('#ch'); if (c) c.innerHTML = st.hist.filter(h => 
 const topIds = () => [...new Set([...Object.entries(st.ap).sort((a, b) => b[1] - a[1]).map(([k]) => +k), ...st.fav.map(f => f.artistId).filter(Boolean)])];
 
 /* ---------- views ---------- */
-const MOOD_CHIPS = [['all', 'All', ''], ['romantic', 'Romantic', 'heart'], ['sad', 'Sad', 'rain'], ['party', 'Party', 'flame'], ['chill', 'Chill', 'moon'], ['golden', 'Classics', 'disc']];
+const MOOD_CHIPS = [['all', 'All', ''], ['yours', 'Your Sound', 'sparkle'], ['romantic', 'Romantic', 'heart'], ['sad', 'Sad', 'rain'], ['rap', 'Rap', 'mic'], ['chill', 'Chill', 'moon'], ['party', 'Party', 'flame'], ['golden', 'Classics', 'disc']];
 const V = {
   home() {
     const offline = !navigator.onLine, rc = st.recent.slice(0, 6); lists.rc = rc; labels.rc = 'Recently played'; rc.forEach(t => byId.set(String(t.id), t));
@@ -235,11 +236,12 @@ const V = {
       .catch(() => { if (ok()) $('#hr').innerHTML = heroCard(api.MOODS[0], 'Mood mix'); });
     api.home().then(h => { if (!ok()) return; const top = api.dedupe(h.songs).slice(0, 10); if (top.length) $('#t10').innerHTML = '<h2>Top 10 today</h2>' + list(top, 't10', { num: true, label: 'Top 10 today' }); if (h.albums.length) $('#na').innerHTML = '<h2>New albums</h2><div class="hs">' + h.albums.slice(0, 10).map(ac).join('') + '</div>'; })
       .catch(() => { if (ok()) $('#t10').innerHTML = '<p class="er">Couldn’t load songs. Check your connection.</p>'; });
-    api.directory().then(d => {
-      if (!ok() || !d.length) return; const by = new Map(d.map(a => [a.id, a]));
+    Promise.all([api.directory(), api.tasteIds().catch(() => [])]).then(([d, T]) => {
+      if (!ok() || (!d.length && !T.length)) return; const by = new Map([...d, ...T].map(a => [a.id, a]));
       let arts = topIds().map(id => by.get(id)).filter(Boolean).slice(0, 10); const loved = arts.length;
+      if (arts.length < 12) arts = arts.concat(T.filter(a => !arts.some(x => x.id === a.id)).slice(0, 14)).slice(0, 14); // your own top artists first
       if (arts.length < 8) arts = arts.concat(d.slice(0, 14).filter(a => !arts.some(x => x.id === a.id))).slice(0, 12);
-      $('#pa').innerHTML = `<h2>${loved ? 'Artists you love' : 'Popular artists'}</h2><div class="hs">` + arts.map((a, i) => av(a, i < loved)).join('') + '</div>';
+      $('#pa').innerHTML = `<h2>${loved || T.length ? 'Artists you love' : 'Popular artists'}</h2><div class="hs">` + arts.map((a, i) => av(a, i < loved)).join('') + '</div>';
     }).catch(() => {});
   },
   search() { el.innerHTML = `<h2 class="g">Search</h2><input id="q" type="search" dir="auto" placeholder="Artists, songs or albums" value="${esc(st.q)}" enterkeyhint="search" autocomplete="off"><div class="chips" id="ch"></div><div id="res"></div>`; ch(); run(st.q); },
@@ -247,7 +249,7 @@ const V = {
     el.innerHTML = backBar() + '<p class="ld">Loading…</p>'; const k = rtok;
     try {
       const a = await api.artist(id); if (k !== rtok) return;
-      const pop = a.songs.slice().sort((x, y) => y.plays - x.plays).slice(0, 10), late = a.songs.slice().sort((x, y) => y.id - x.id).filter(s => !pop.some(p => p.id === s.id)).slice(0, 5);
+      const pop = api.rankPool(a.songs.slice().sort((x, y) => y.plays - x.plays), 'pop', 10), late = a.songs.slice().sort((x, y) => y.id - x.id).filter(s => !pop.some(p => p.id === s.id)).slice(0, 5);
       el.innerHTML = backBar() + `<div class="hero">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}">${initial(a.name)}</div>`}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs${a.albums.length ? ' · ' + a.albums.length + ' albums' : ''}</small></div></div>`
         + acts('ar') + '<h2>Popular</h2>' + list(pop, 'ap', { label: a.name }) + (late.length ? '<h2>Latest releases</h2>' + list(late, 'al2', { label: a.name }) : '') + (a.albums.length ? '<h2>Albums</h2><div class="hs">' + a.albums.map(ac).join('') + '</div>' : '') + '<h2>All songs</h2>' + list(a.songs, 'ar', { label: a.name });
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
@@ -365,9 +367,10 @@ async function radioTracks() {
   if (!navigator.onLine) return api.shuffle(tracksOf(off.all()).filter(t => !have.has(key(t)))).slice(0, 15);
   const cur = st.queue[st.idx];
   const add = (arr, k) => { let n = 0; for (const x of api.shuffle(arr)) { if (n >= k) break; if (have.has(key(x))) continue; have.add(key(x)); out.push(x); n++; } };
-  const pop = arr => arr.slice().sort((a, b) => b.plays - a.plays).slice(0, Math.max(15, arr.length / 3 | 0));
+  const pop = arr => api.rankPool(arr.slice().sort((a, b) => b.plays - a.plays), 'hit', Math.max(15, arr.length / 3 | 0)); // popular AND recent, not only old hits
   if (cur?.artistId) add(pop(await api.artistSongs(cur.artistId).catch(() => [])), 7);
-  const pool = topIds().filter(id => id !== cur?.artistId);
+  let pool = topIds().filter(id => id !== cur?.artistId);
+  if (pool.length < 4) pool = pool.concat((await api.tasteIds().catch(() => [])).map(x => x.id).filter(id => id !== cur?.artistId && !pool.includes(id)).slice(0, 16));
   for (const id of api.shuffle(pool).slice(0, 2)) add(pop(await api.artistSongs(id).catch(() => [])), 4);
   const h = await api.home().catch(() => null); if (h) add(h.songs, 4);
   return api.shuffle(out);
