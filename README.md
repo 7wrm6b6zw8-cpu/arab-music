@@ -40,3 +40,51 @@ Upload the contents of this folder to the same static host currently serving BOD
 - Audius playback is limited to tracks returned by Audius.
 - Keep Albumaty playback only where you have the necessary rights and permission to use its recordings and endpoints. A URL being publicly reachable is not, by itself, proof of a license or redistribution permission.
 - No API secrets or private tokens are included in this project.
+
+## v10
+- premium.css: burgundy theme, player ambience, press feedback, reduced motion.
+- Pinch zoom enabled. Service worker cache: bodo-v10.
+
+## v11
+- Artist photos from Deezer (exact match), fallback to the old photo.
+- "Top 10 today" renamed "New songs": it is not a popularity chart.
+- Broken covers hidden.
+
+## v12
+- Settings: Taste DNA, accent color, reduce motion, backup/restore, clear history, storage.
+
+## v13
+- Larger hero and artwork, labelled navigation, wider-screen layout, player sizing.
+
+## v14
+- Filter and sort on long song lists; search suggestions from your favorites and recents.
+
+## v15
+- Wrapped: monthly and yearly listening time, top songs and artists (local only).
+
+## v16
+- First-run artist picker. Mixes no longer add random Albumaty artists as a fallback.
+
+## v17
+- Arabic interface with RTL (Settings > Language). Covers the main screens.
+
+## v18
+- Learns from skips, "Don’t suggest this song", no Albumaty front page in autoplay.
+
+## v19
+- Player tint from the cover; sharper cover on exact Deezer match.
+
+## v20
+- Albums: save, track count and length. Artists: similar artists and artist radio.
+
+## v21
+- Music Universe (Settings): your artists and similar ones.
+
+## v22
+- Skeletons, empty/error/offline states, transitions, section colors, mix card styles, artist photo sizes.
+
+## v23
+- Removed the Arabic interface. The app is English only; Arabic songs and names are unchanged.
+
+## v24
+- Keyboard access for cards, 44px targets, cover motion only while playing.
