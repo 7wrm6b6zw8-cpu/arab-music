@@ -176,7 +176,7 @@ export async function foreignSearch(q) {
 /* ---------- international artists (songs come from MP3.pm, photos and popularity from Deezer) ---------- */
 export const FOREIGN_ARTISTS = ["Ed Sheeran", "Adele", "Shawn Mendes", "Sia", "Dream Chaos", "Eminem", "Taylor Swift", "The Weeknd", "Drake", "Coldplay", "Imagine Dragons", "Linkin Park", "Rihanna", "Justin Bieber", "Ariana Grande", "Billie Eilish", "Dua Lipa", "Bruno Mars", "Maroon 5", "Post Malone", "Michael Jackson", "Queen", "The Beatles", "Metallica", "Shakira", "Selena Gomez", "Katy Perry", "Lady Gaga", "Beyonce", "Sam Smith", "Charlie Puth", "Harry Styles", "One Direction", "Avicii", "David Guetta", "Calvin Harris", "Marshmello", "Martin Garrix", "Alan Walker", "The Chainsmokers", "Kendrick Lamar", "50 Cent", "Travis Scott", "Nirvana", "Guns N' Roses", "AC/DC", "Pink Floyd", "Bon Jovi", "Whitney Houston", "Celine Dion", "Mariah Carey", "Elton John", "Frank Sinatra", "Elvis Presley", "Bob Marley", "Akon", "Pitbull", "Enrique Iglesias", "Britney Spears", "Lana Del Rey", "Olivia Rodrigo", "Doja Cat", "Snoop Dogg", "Dr. Dre", "2Pac", "Jay-Z", "Kanye West", "Michael Buble", "Westlife", "Backstreet Boys"];
 const dzGet = (path, q) => fetch(`${WORKER}/${path}?${q}`).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-export const foreignInfo = name => cached('fi3' + norm(name), 7 * DAY, async () => { // artist photo (high quality) + Deezer id
+export const foreignInfo = name => cached('fi2' + slug(name), 7 * DAY, async () => { // artist photo (high quality) + Deezer id
   const list = (await dzGet('dza', 'q=' + encodeURIComponent(name))).data || [], nc = core(name);
   const hit = list.find(x => core(x.name) === nc) || list.find(x => artistSim(x.name, name) >= .85);
   if (!hit) throw new Error('not found');
@@ -562,8 +562,9 @@ export async function mixSpecs(topIds) { // personal mixes, built from what you 
   });
   if (specs.filter(s => s.lead).length < 3) { // your artists could not be found right now: old behavior, random big artists
     const pop = dir.slice(0, 100), seeds = topIds.filter(id => by.has(id)).slice(0, 6);
+    while (seeds.length < 3 && pop.length) { const c = pop[Math.floor(r() * pop.length)]; if (!seeds.includes(c.id)) seeds.push(c.id); }
     shuffle(seeds, r).slice(0, 3 - specs.filter(s => s.lead).length).forEach(sid => {
-      const ids = [sid, ...shuffle(seeds.filter(x => x !== sid), r).slice(0, 3)];
+      const ids = [sid, ...shuffle(pop.filter(a => a.id !== sid), r).slice(0, 3).map(a => a.id)];
       specs.push({ key: 'dm' + specs.length + dayKey(), title: 'Daily Mix ' + (specs.filter(s => s.lead).length + 1), ids, lead: true, sub: sub(ids), hue: Math.floor(r() * 360) });
     });
   }
@@ -573,6 +574,7 @@ export async function mixSpecs(topIds) { // personal mixes, built from what you 
   const dids = shuffle(adj.map(x => x.id), rng('dw' + weekKey())).slice(0, 6);
   const dnames = ids => ids.map(id => (adj.find(x => x.id === id) || {}).name).filter(Boolean).slice(0, 3).join(', ') + ' and more';
   if (dids.length >= 3) specs.push({ key: 'dw' + weekKey(), title: 'Discover Weekly', ids: dids, sub: dnames(dids), hue: 280 });
+  else { const w = shuffle(dir.slice(0, 100).filter(a => !topIds.includes(a.id)), rng('dw' + weekKey())).slice(0, 6).map(a => a.id); specs.push({ key: 'dw' + weekKey(), title: 'Discover Weekly', ids: w, sub: sub(w), hue: 280 }); }
   specs.push({ key: 'new', title: 'New Releases', kind: 'new', sub: 'Fresh songs this week', hue: 150 });
   return specs;
 }
@@ -633,10 +635,3 @@ export async function buildMix(spec) {
   }
   return dedupe([...shuffle(picked, r).slice(0, 12), ...shuffle(out, r)]).slice(0, 40);
 }
-
-// Artist photo from Deezer, exact name match only: no photo is better than the wrong one.
-export const artistPhoto = name => cached('ap' + norm(name), 7 * DAY, async () => {
-  const k = norm(name); if (!k) return '';
-  const hit = ((await dzGet('dza', 'q=' + encodeURIComponent(name))).data || []).find(x => norm(x.name) === k);
-  return hit && hit.picture && !hit.picture.includes('/artist//') ? hit.picture : '';
-});
