@@ -1,28 +1,54 @@
 // BODO data layer: talks to the Cloudflare Worker (/page proxy), parses Albumaty pages in the browser.
 export const WORKER = 'https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev';
-export const BUILD = 8; // app.js checks this to be sure it is paired with the right version of this file
+export const BUILD = 9; // app.js checks this to be sure it is paired with the right version of this file
 const BASE = 'https://www.albumaty.com', DAY = 864e5, MIN = 6e4;
 
 /* ---------- cache ---------- */
 const mem = new Map(), fly = new Map();
+const CK = 'am_c_';
 const lsGet = k => { try { return JSON.parse(localStorage.getItem('am_' + k)); } catch { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem('am_' + k, JSON.stringify(v)); } catch {} };
+const tsOf = raw => { const m = /^\{"t":(\d+)/.exec(raw || ''); return m ? +m[1] : 0; }; // saved time, read without parsing the whole entry
+// Delete the oldest saved copies until about `chars` characters are free. Used when the phone storage is full,
+// so a full cache can never stop favorites and playlists from being saved.
+export function makeRoom(chars = 400000) {
+  try {
+    const rows = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(CK)) { const raw = localStorage.getItem(k) || ''; rows.push([k, tsOf(raw), raw.length]); } }
+    rows.sort((a, b) => a[1] - b[1]);
+    let freed = 0;
+    for (const [k, , n] of rows) { if (freed >= chars) break; localStorage.removeItem(k); mem.delete(k.slice(CK.length)); freed += n; }
+    return freed;
+  } catch { return 0; }
+}
+const lsSet = (k, v) => {
+  let s; try { s = JSON.stringify(v); } catch { return; }
+  try { localStorage.setItem('am_' + k, s); }
+  catch { if (makeRoom(s.length * 2 + 200000)) try { localStorage.setItem('am_' + k, s); } catch {} }
+};
+// songs, artists and pages that are fine to show slightly old while a fresh copy loads in the background
+const swrFor = k => /^(home|new|albums|ar\d|al\d|pg)/.test(k) ? 7 * DAY : k === 'dir' ? 30 * DAY : 0;
 function cached(key, ttl, fn) {
   const m = mem.get(key); if (m && Date.now() - m.t < ttl) return Promise.resolve(m.v);
   const s = lsGet('c_' + key); if (s && s.v != null && Date.now() - s.t < ttl) { mem.set(key, s); return Promise.resolve(s.v); }
-  if (fly.has(key)) return fly.get(key);
-  const stale = s || m; // an old copy is still better than nothing when there is no internet
+  const stale = m && (!s || m.t > s.t) ? m : s; // an old copy is still better than nothing when there is no internet
+  const swr = swrFor(key), showStale = swr && stale && stale.v != null && Date.now() - stale.t < swr;
+  if (fly.has(key)) return showStale ? Promise.resolve(stale.v) : fly.get(key);
   const p = (async () => {
     try { const v = await fn(); const e = { t: Date.now(), v }; mem.set(key, e); if (v && (!Array.isArray(v) || v.length)) lsSet('c_' + key, e); return v; }
     catch (err) { if (stale && stale.v != null) return stale.v; throw err; }
     finally { fly.delete(key); }
   })();
-  fly.set(key, p); return p;
+  fly.set(key, p);
+  if (showStale) { p.catch(() => {}); return Promise.resolve(stale.v); } // instant answer now, refresh for next time
+  return p;
 }
-try { // keep localStorage small
-  const ks = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^am_c_(s\d|sm\d|ar|al|fa4|fp|fs4|ra2)/.test(k)) ks.push(k); }
-  if (ks.length > 350) ks.map(k => [k, (JSON.parse(localStorage.getItem(k)) || {}).t || 0]).sort((a, b) => a[1] - b[1]).slice(0, ks.length - 250).forEach(([k]) => localStorage.removeItem(k));
-} catch {}
+// keep localStorage small: when the saved copies pass ~1.8M characters, drop the oldest down to ~1.3M (runs when the phone is idle)
+(window.requestIdleCallback || (f => setTimeout(f, 3000)))(() => {
+  try {
+    let tot = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(CK)) tot += (localStorage.getItem(k) || '').length; }
+    if (tot > 1.8e6) makeRoom(tot - 1.3e6);
+  } catch {}
+});
 
 /* ---------- fetch + parse helpers ---------- */
 async function doc(path) {
@@ -33,7 +59,8 @@ async function doc(path) {
 const abs = u => !u ? '' : /^https?:/.test(u) ? u : u.startsWith('//') ? 'https:' + u : u.startsWith('/') ? BASE + u : BASE + '/' + u;
 const goodCover = u => { u = abs(u); return u && !/empty\.png|twitter\.png|logo\.png/.test(u) ? u : ''; };
 const txt = e => (e?.textContent || '').replace(/\s+/g, ' ').trim();
-const idOf = (h, k) => { const m = (h || '').match(new RegExp('/' + k + '/(\\d+)\\.html')); return m ? +m[1] : null; };
+const idRe = {}; // one compiled pattern per kind (a page has thousands of links)
+const idOf = (h, k) => { const re = idRe[k] || (idRe[k] = new RegExp('/' + k + '/(\\d+)\\.html')); const m = (h || '').match(re); return m ? +m[1] : null; };
 const meta = (d, p) => d.querySelector(`meta[property="${p}"],meta[name="${p}"]`)?.getAttribute('content')?.trim() || '';
 const after = (h, a) => !h || (h.compareDocumentPosition(a) & 4);
 
@@ -303,6 +330,15 @@ export const home = () => cached('home', 30 * MIN, async () => { const d = await
 export const newSongs = () => cached('new', 30 * MIN, async () => parseSongs(await doc('nowlastsongsnow.html')));
 export const newAlbums = () => cached('albums', 60 * MIN, async () => parseAlbums(await doc('lastalbums.html')));
 
+let noSong = false; // set when the Worker has no /song yet, so we stop asking
+async function songJson(id) {
+  if (noSong) return null;
+  try {
+    const r = await fetch(`${WORKER}/song?id=${id}`);
+    if (r.status === 404) { noSong = true; return null; }
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
 export const ready = t => !!(t.mp3 && t._r && (!t.exp || Date.now() < t.exp)); // MP3.pm links expire, so they get a timer
 export async function resolve(t) { // fetch the real mp3 + cover when a song is about to be played
   if (ready(t)) return t;
@@ -316,6 +352,8 @@ export async function resolve(t) { // fetch the real mp3 + cover when a song is 
     return t;
   }
   const r = await cached('s' + t.id, 7 * DAY, async () => {
+    const j = await songJson(t.id); // small JSON from the Worker (needs the updated Worker); falls back to reading the page
+    if (j && j.mp3) return { mp3: abs(j.mp3), cover: goodCover(j.cover), album: j.album || '', artist: j.artist || '', duration: +j.duration || 0, artistId: j.artistId || null };
     const d = await doc(`song/${t.id}.html`), h1 = d.querySelector('h1');
     const mp3 = meta(d, 'og:audio') || d.querySelector('audio[src]')?.getAttribute('src') || d.querySelector('source[src]')?.getAttribute('src') || '';
     let artistId = null;
@@ -331,7 +369,7 @@ export async function resolve(t) { // fetch the real mp3 + cover when a song is 
 
 /* ---------- smart search ---------- */
 const sm = new Map();
-export async function search(q) {
+export async function search(q, onPartial) {
   const raw = q.trim(), key = norm(raw);
   if (raw.length < 2) return { artists: [], songs: [], albums: [], topArtist: null, popular: [], latest: [], foreign: [], best: null, alts: [], fa: [] };
   const hit = sm.get(key); if (hit && Date.now() - hit.t < 10 * MIN) return hit.v;
@@ -357,8 +395,10 @@ export async function search(q) {
   }
   const seen = new Set([...popular, ...latest].map(t => t.id)), songs = [];
   found.forEach(t => { if (!seen.has(t.id)) { seen.add(t.id); songs.push(t); } });
+  const base = { artists, songs: songs.slice(0, 40), albums, topArtist: top, popular, latest, fa: matchForeignArtists(raw) };
+  if (onPartial && /[a-z]/i.test(raw) && !/[\u0600-\u06FF]/.test(raw)) { try { onPartial({ ...base, foreign: [], best: null, alts: [] }); } catch {} } // show the main-site results while the international search is still running
   const fr = await foreignP;
-  const v = { artists, songs: songs.slice(0, 40), albums, topArtist: top, popular, latest, foreign: fr.list.filter(t => t !== fr.best), best: fr.best, alts: fr.alts, fa: matchForeignArtists(raw) };
+  const v = { ...base, foreign: fr.list.filter(t => t !== fr.best), best: fr.best, alts: fr.alts };
   sm.set(key, { t: Date.now(), v });
   return v;
 }

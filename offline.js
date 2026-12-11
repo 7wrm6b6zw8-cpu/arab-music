@@ -22,6 +22,7 @@ export async function init() {
   try { const d = await open(); (await rq(d.transaction('meta').objectStore('meta').getAll())).forEach(m => meta.set(m.id, m)); } catch {}
 }
 export const has = id => meta.has(id);
+export const hasCover = id => !!meta.get(id)?.cover;
 export const all = () => [...meta.values()].sort((a, b) => b.ts - a.ts);
 export const bytes = () => all().reduce((s, m) => s + m.size, 0);
 export const persist = () => navigator.storage?.persist?.().catch(() => {});

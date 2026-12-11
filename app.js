@@ -1,11 +1,15 @@
-import * as api from './bodoApi.js?v=8';
-import * as off from './offline.js?v=8';
+import * as api from './bodoApi.js?v=9';
+import * as off from './offline.js?v=9';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 8 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 9 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
 const SKIP = ['mp3', '_r', 'play', '_lc', 'exp', '_auto']; // temporary links are never saved
-const S = (k, v) => { try { localStorage.setItem('am_' + k, JSON.stringify(v, (key, val) => SKIP.includes(key) ? undefined : val)); } catch {} };
+const S = (k, v) => {
+  let j; try { j = JSON.stringify(v, (key, val) => SKIP.includes(key) ? undefined : val); } catch { return; }
+  try { localStorage.setItem('am_' + k, j); }
+  catch { if (api.makeRoom(j.length * 2 + 200000)) try { localStorage.setItem('am_' + k, j); } catch {} } // storage full: free old cache, then save again
+};
 const st = { fav: L('fav', []), recent: L('recent', []), pl: L('pl', {}), hist: L('hist', []), ap: L('ap', {}), queue: [], idx: -1, shuf: false, rep: 0, view: 'home', arg: null, tab: 'home', stack: [], open: null, q: '', err: '', ext: false, fails: 0, mood: 'all', src: '', sleep: 0, sleepMin: 0 };
 const au = new Audio(); au.preload = 'none';
 const lists = {}, labels = {}, byId = new Map(), mixReg = new Map();
@@ -60,7 +64,7 @@ const ic = n => `<svg viewBox="0 0 24 24" class="ic${FILLED.has(n) ? ' f' : ''}"
 $('#hs').innerHTML = ic('search');
 
 /* ---------- building blocks ---------- */
-const art = t => t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(t.title)}"${t.src === 'mp3pm' ? '' : ` data-lz="${t.id}"`}>${initial(t.title)}</div>`;
+const art = t => t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" decoding="async">` : `<div class="ph" style="--p:${pcol(t.title)}"${t.src === 'mp3pm' && !off.hasCover(t.id) ? '' : ` data-lz="${t.id}"`}>${initial(t.title)}</div>`;
 const av = (a, ring) => `<div class="av${ring ? ' loved' : ''}" data-act="artist" data-id="${a.id}">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`;
 const avf = n => `<div class="av" data-act="fartist" data-n="${esc(n)}"><div class="ph c" style="--p:${pcol(n)}" data-fz="${esc(n)}" data-cls="c">${initial(n)}</div><span>${esc(n)}</span></div>`;
 const ac = a => `<div class="ac" data-act="album" data-id="${a.id}">${a.cover ? `<img src="${esc(a.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(a.title)}">${initial(a.title)}</div>`}<b>${esc(a.title)}</b><small>${esc([a.year, a.artist].filter(Boolean).join(' · '))}</small></div>`;
@@ -72,29 +76,57 @@ const row = (t, c, i, o) => {
   const a = `data-c="${esc(c)}" data-i="${i}"`, f = isFav(t);
   return `<div class="row${isCur(t) ? ' cur' : ''}" data-id="${t.id}">${o.num ? `<span class="n">${i + 1}</span>` : ''}${art(t)}<div class="m" data-act="play" ${a}><b>${esc(t.title)}</b><small${t.artist ? '' : ' class="noa"'}>${smallOf(t)}</small></div><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><button data-act="fav" ${a} class="${f ? 'on' : ''}" aria-label="Favorite">${ic(f ? 'heartF' : 'heart')}</button><button data-act="more" ${a} aria-label="More">${ic('dots')}</button></div>`;
 };
-const list = (a, c, o = {}) => { lists[c] = a; labels[c] = o.label || ''; a.forEach(t => byId.set(String(t.id), t)); return a.length ? a.map((t, i) => row(t, c, i, o)).join('') : `<p class="e">${o.empty || 'Nothing here yet. Tap the heart next to any song to save it.'}</p>`; };
+const PAGE = 120, moreO = {}; // long lists (hundreds of songs) draw 120 rows first, the rest as you scroll
+const list = (a, c, o = {}) => {
+  lists[c] = a; labels[c] = o.label || ''; moreO[c] = o; a.forEach(t => byId.set(String(t.id), t));
+  if (!a.length) return `<p class="e">${o.empty || 'Nothing here yet. Tap the heart next to any song to save it.'}</p>`;
+  return a.slice(0, PAGE).map((t, i) => row(t, c, i, o)).join('') + (a.length > PAGE ? `<div class="more" data-more="${esc(c)}" data-n="${PAGE}"></div>` : '');
+};
 const chip = n => `<button class="chip" data-act="q" data-q="${esc(n)}">${esc(n)}</button>`;
 const backBar = () => `<button class="chip" data-act="goback">${ic('back')}Back</button>`;
 const acts = (c, extra = '') => `<div class="acts"><button class="big" data-act="playall" data-c="${esc(c)}" aria-label="Play all">${ic('play')}</button><button class="chip" data-act="shufall" data-c="${esc(c)}">${ic('shuf')}Shuffle</button><button class="chip" data-act="dlall" data-c="${esc(c)}">${ic('download')}Download</button>${extra}</div>`;
 const tracksOf = metas => metas.map(m => ({ id: m.id, title: m.title, artist: m.artist, artistId: m.artistId, album: m.album, duration: m.duration, plays: 0, cover: '', mp3: null }));
 
 // covers and artist photos load only when they scroll into view
-let lzBusy = 0; const lzQ = []; // only a few covers are fetched at a time
-const lzPump = () => { while (lzBusy < 4 && lzQ.length) { const f = lzQ.shift(); lzBusy++; f().finally(() => { lzBusy--; lzPump(); }); } };
-const lzRun = f => { lzQ.push(f); lzPump(); };
+let lzBusy = 0; const lzQ = []; // only a few covers are fetched at a time, newest (what you see now) first
+const near = n => { const r = n.getBoundingClientRect(); return r.bottom > -500 && r.top < innerHeight + 500; };
+const lzPump = () => {
+  while (lzBusy < 4 && lzQ.length) {
+    const [f, n] = lzQ.pop();
+    if (!n.isConnected) continue;            // the row is gone: don't fetch
+    if (!near(n)) { io.observe(n); continue; } // scrolled past: wait until it is seen again
+    lzBusy++; f().finally(() => { lzBusy--; lzPump(); });
+  }
+};
+const lzRun = (f, n) => { lzQ.push([f, n]); lzPump(); };
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const n = e.target; io.unobserve(n);
-  const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.src = u; im.alt = ''; im.className = n.dataset.cls || ''; n.replaceWith(im); };
-  if (n.dataset.lz) { const t = byId.get(n.dataset.lz); if (t && navigator.onLine) lzRun(() => api.resolve(t).then(() => { swap(t.cover || t.fb); fillWho(t); }).catch(() => {})); }
+  const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.decoding = 'async'; im.src = u; im.alt = ''; im.className = n.dataset.cls || ''; n.replaceWith(im); };
+  if (n.dataset.lz) {
+    const t = byId.get(n.dataset.lz);
+    if (t && off.hasCover(t.id)) off.coverURL(t.id).then(swap).catch(() => {}); // downloaded: cover comes from the phone, no internet
+    else if (t && navigator.onLine) lzRun(() => api.resolve(t).then(() => { swap(t.cover || t.fb); fillWho(t); }).catch(() => {}), n);
+  }
   else if (n.dataset.az && navigator.onLine) api.artist(+n.dataset.az).then(a => swap(a.cover)).catch(() => {});
   else if (n.dataset.fz && navigator.onLine) api.foreignInfo(n.dataset.fz).then(a => swap(a.picture)).catch(() => {});
 }), { rootMargin: '250px' });
+// the rest of a long list is added when you get near the end
+const mo = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return; const n = e.target; mo.unobserve(n); if (!n.isConnected) return;
+  const c = n.dataset.more, a = lists[c] || [], i0 = +n.dataset.n, end = Math.min(a.length, i0 + PAGE);
+  n.insertAdjacentHTML('beforebegin', a.slice(i0, end).map((t, k) => row(t, c, i0 + k, moreO[c] || {})).join(''));
+  if (end >= a.length) n.remove(); else { n.dataset.n = end; mo.observe(n); }
+}), { rootMargin: '900px' });
 const fillWho = t => { // a song row that had no artist gets it as soon as the song page has been read
   if (!t.artist) return;
   document.querySelectorAll(`.row[data-id="${t.id}"] .m small.noa`).forEach(n => { n.classList.remove('noa'); n.innerHTML = smallOf(t); });
   document.querySelectorAll(`.q[data-id="${t.id}"] .qm small`).forEach(n => { n.textContent = t.artist; });
 };
-const lazy = () => document.querySelectorAll('.ph[data-lz],.ph[data-az],.ph[data-fz]').forEach(n => { if (!n.__o) { n.__o = 1; io.observe(n); } });
+const PH = '.ph[data-lz],.ph[data-az],.ph[data-fz]';
+const watch = n => { if (n.matches(PH)) { if (!n.__o) { n.__o = 1; io.observe(n); } } else if (n.matches('.more')) { if (!n.__m) { n.__m = 1; mo.observe(n); } } };
+const lazy = ms => ms.forEach(m => m.addedNodes.forEach(n => { // only look at what was just added, not the whole page
+  if (n.nodeType !== 1) return; watch(n); n.querySelectorAll(PH + ',.more').forEach(watch);
+}));
 new MutationObserver(lazy).observe(el, { childList: true, subtree: true });
 new MutationObserver(lazy).observe($('#full'), { childList: true, subtree: true }); // queue thumbnails in the full player
 document.addEventListener('error', e => { // a picture that can't load (offline) becomes a colored tile
@@ -192,10 +224,11 @@ async function run(q) {
   if (q.length < 2) { r.innerHTML = '<h2>Browse all</h2><div class="bgrid">' + api.MOODS.map(mixCard).join('') + '</div>'; return; }
   if (!navigator.onLine) { r.innerHTML = `<div class="offb">${ic('wifioff')}<span>Search needs internet. Your downloads still play offline.</span></div>`; return; }
   r.innerHTML = '<p class="ld">Searching…</p>';
-  try {
-    const x = await api.search(q); if (n !== tok || !$('#res')) return;
+  const paint = (x, final) => {
+    if (n !== tok || !$('#res')) return;
     const top = x.topArtist;
-    r.innerHTML = (top ? `<div class="trc" data-act="artist" data-id="${top.id}">${top.cover ? `<img class="c" src="${esc(top.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(top.name)}">${initial(top.name)}</div>`}<div><b>${esc(top.name)}</b><small>Artist · ${top.count} songs · all songs and albums</small></div>${ic('fwd')}</div>` : '')
+    const any = top || x.best || (x.fa && x.fa.length) || x.artists.length || x.songs.length || x.foreign.length;
+    $('#res').innerHTML = (top ? `<div class="trc" data-act="artist" data-id="${top.id}">${top.cover ? `<img class="c" src="${esc(top.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(top.name)}">${initial(top.name)}</div>`}<div><b>${esc(top.name)}</b><small>Artist · ${top.count} songs · all songs and albums</small></div>${ic('fwd')}</div>` : '')
       + (x.fa && x.fa.length ? '<h2>International artists</h2><div class="hs">' + x.fa.map(avf).join('') + '</div>' : '')
       + (x.best ? '<h2>Best match</h2>' + list([x.best], 'sb', { label: 'Best match' }) + (lists.sb = [x.best, ...(x.alts || [])], '') : '')
       + (x.popular.length ? '<h2>Popular songs</h2>' + list(x.popular, 'sp', { label: top.name }) + `<button class="chip" data-act="artist" data-id="${top.id}">See all ${top.count} songs</button>` : '')
@@ -204,7 +237,11 @@ async function run(q) {
       + (x.songs.length ? '<h2>' + (top ? 'More songs' : 'Songs') + '</h2>' + list(x.songs, 's', { label: 'Search results' }) : '')
       + (x.foreign.length ? '<h2>International</h2>' + list(x.foreign, 'sf', { label: 'International' }) : '')
       + (x.albums.length ? '<h2>Albums</h2><div class="hs">' + x.albums.map(ac).join('') + '</div>' : '')
-      + (top || x.best || (x.fa && x.fa.length) || x.artists.length || x.songs.length || x.foreign.length ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`);
+      + (final ? (any ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`) : '<p class="ld">Looking for international versions…</p>');
+  };
+  try {
+    const x = await api.search(q, p => paint(p, false)); // songs from the main site show first, international results join when ready
+    paint(x, true);
   } catch { if (n === tok && $('#res')) $('#res').innerHTML = '<p class="er">Couldn’t reach the music source. Check your connection and try again.</p>'; }
 }
 const ch = () => { const c = $('#ch'); if (c) c.innerHTML = st.hist.filter(h => h.includes($('#q').value)).slice(0, 8).map(chip).join(''); };
@@ -281,11 +318,8 @@ const V = {
     el.innerHTML = `<h2 class="g">Your library</h2><div class="chips"><button class="chip" data-go="downloads">${ic('download')}Downloads (${off.all().length})</button><button class="chip" data-go="favorites">${ic('heart')}Favorites (${st.fav.length})</button><button class="chip" data-go="playlists">${ic('list')}Playlists (${Object.keys(st.pl).length})</button></div><h2>Recently played</h2>` + list(st.recent, 'rc', { label: 'Recently played' });
   },
   favorites() { el.innerHTML = '<h2 class="g">Favorites</h2>' + (st.fav.length ? acts('fv') : '') + list(st.fav, 'fv', { label: 'Favorites' }); },
-  async downloads() {
-    const k = rtok, metas = off.all(), tr = tracksOf(metas);
-    await Promise.all(tr.map(async (t, i) => { if (metas[i].cover) t.cover = await off.coverURL(t.id).catch(() => ''); }));
-    if (k !== rtok) return;
-    const used = off.bytes();
+  downloads() {
+    const tr = tracksOf(off.all()), used = off.bytes(); // covers are filled in as rows scroll into view
     el.innerHTML = backBar() + `<h2 class="g">Downloads</h2><p class="sub">${tr.length} song${tr.length === 1 ? '' : 's'} · ${mb(used)} on this phone</p>`
       + (tr.length ? `<div class="acts"><button class="big" data-act="playall" data-c="dv" aria-label="Play all">${ic('play')}</button><button class="chip" data-act="shufall" data-c="dv">${ic('shuf')}Shuffle</button><button class="chip" data-act="rmalldl">${ic('trash')}Remove all</button></div>` : '')
       + list(tr, 'dv', { label: 'Downloads', empty: 'No downloads yet. Tap ⋯ on any song, then “Download for offline”.' });
@@ -407,13 +441,20 @@ const qRow = (x, i) => `<div class="q${i === st.idx ? ' cur' : i < st.idx ? ' do
 function queueHtml() {
   const after = st.queue.slice(st.idx + 1), before = st.queue.slice(0, st.idx), hand = after.filter(x => !x._auto).length;
   let nx = '', auto = false;
-  after.forEach((x, k) => { if (x._auto && !auto) { auto = true; nx += `<div class="qlab">${ic('infinity')}Autoplay · more like this</div>`; } nx += qRow(x, st.idx + 1 + k); });
+  after.slice(0, 80).forEach((x, k) => { if (x._auto && !auto) { auto = true; nx += `<div class="qlab">${ic('infinity')}Autoplay · more like this</div>`; } nx += qRow(x, st.idx + 1 + k); });
+  if (after.length > 80) nx += `<div class="qlab">+${after.length - 80} more</div>`;
+  const b0 = Math.max(0, before.length - 20); // only the last 20 played songs are drawn
   return `<div class="qhead"><h2 id="qh">Queue</h2>${after.length ? '<button class="chip sm" data-act="qclear">Clear up next</button>' : ''}</div>`
     + '<div class="qlab">Now playing</div>' + qRow(st.queue[st.idx], st.idx)
     + (hand ? '<div class="qlab">Next up</div>' : '') + nx
-    + (before.length ? '<div class="qlab">Played earlier</div>' + before.map((x, i) => qRow(x, i)).join('') : '');
+    + (before.length ? '<div class="qlab">Played earlier</div>' + before.slice(b0).map((x, i) => qRow(x, b0 + i)).join('') : '');
 }
-function drawP() {
+let dpr = 0;
+function drawP() { // many events ask for a redraw at once (play, metadata, loaded...): draw once per frame
+  if (ms && st.queue[st.idx]) ms.playbackState = au.paused ? 'paused' : 'playing'; // lock screen state must not wait for a frame
+  if (!dpr) dpr = requestAnimationFrame(() => { dpr = 0; drawNow(); });
+}
+function drawNow() {
   const t = st.queue[st.idx], m = $('#mini'); m.hidden = !t; if (!t) return;
   if (ms) ms.playbackState = au.paused ? 'paused' : 'playing';
   document.body.classList.toggle('playing', !au.paused);
@@ -484,7 +525,7 @@ document.addEventListener('click', e => {
     install: async () => { const e = window.__bip; if (!e) return; e.prompt(); try { await e.userChoice; } catch {} window.__bip = null; go('home'); },
     dlstop: () => { dl.stop = true; dl.q.length = 0; },
     rmalldl: () => { if (confirm('Remove all downloaded songs from this phone?')) off.clear().then(() => { toast('All downloads removed'); go('downloads', null, { back: 1 }); }); },
-    expand: () => { $('#full').hidden = false; drawP(); },
+    expand: () => { $('#full').hidden = false; drawNow(); },
     close: () => { $('#full').hidden = true; },
     pp: () => { if (au.src && isReal()) au.paused ? au.play().catch(() => {}) : au.pause(); },
     next: () => next(false), prev,
@@ -504,7 +545,7 @@ document.addEventListener('click', e => {
 let dt;
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q), 450); }
+  if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q), 350); }
   else if (t.id === 'seek') au.currentTime = t.value;
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pln') { e.preventDefault(); $('#sheet [data-act="plcreate"]')?.click(); } });
@@ -514,4 +555,5 @@ document.addEventListener('change', e => { if (e.target.id === 'q' && st.q.lengt
 addEventListener('offline', () => { toast('You’re offline. Downloaded songs still play.'); if (st.view === 'home') go('home'); });
 addEventListener('online', () => { toast('Back online'); if (st.view === 'home') go('home'); });
 addEventListener('bip', () => { if (st.view === 'home' && st.mood === 'all') go('home'); });
-off.init().catch(() => {}).finally(() => go('home'));
+const offReady = off.init().catch(() => {}); // the phone's saved songs load in parallel, the screen doesn't wait for them
+if (navigator.onLine) { go('home'); offReady.then(() => off.all().forEach(m => markDl(m.id))); } else offReady.finally(() => go('home'));
