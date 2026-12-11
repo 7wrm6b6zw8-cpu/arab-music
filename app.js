@@ -64,7 +64,7 @@ const ic = n => `<svg viewBox="0 0 24 24" class="ic${FILLED.has(n) ? ' f' : ''}"
 $('#hs').innerHTML = ic('search');
 
 /* ---------- building blocks ---------- */
-const art = t => t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" decoding="async">` : `<div class="ph" style="--p:${pcol(t.title)}"${t.src === 'mp3pm' && !off.hasCover(t.id) ? '' : ` data-lz="${t.id}"`}>${initial(t.title)}</div>`;
+const art = t => t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(t.title)}"${t.src === 'mp3pm' && !off.hasCover(t.id) ? '' : ` data-lz="${t.id}"`}>${initial(t.title)}</div>`;
 const av = (a, ring) => `<div class="av${ring ? ' loved' : ''}" data-act="artist" data-id="${a.id}">${a.cover ? `<img class="c" src="${esc(a.cover)}" alt="">` : `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`;
 const avf = n => `<div class="av" data-act="fartist" data-n="${esc(n)}"><div class="ph c" style="--p:${pcol(n)}" data-fz="${esc(n)}" data-cls="c">${initial(n)}</div><span>${esc(n)}</span></div>`;
 const ac = a => `<div class="ac" data-act="album" data-id="${a.id}">${a.cover ? `<img src="${esc(a.cover)}" alt="" loading="lazy">` : `<div class="ph" style="--p:${pcol(a.title)}">${initial(a.title)}</div>`}<b>${esc(a.title)}</b><small>${esc([a.year, a.artist].filter(Boolean).join(' · '))}</small></div>`;
@@ -101,7 +101,7 @@ const lzPump = () => {
 const lzRun = (f, n) => { lzQ.push([f, n]); lzPump(); };
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const n = e.target; io.unobserve(n);
-  const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.decoding = 'async'; im.src = u; im.alt = ''; im.className = n.dataset.cls || ''; n.replaceWith(im); };
+  const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.src = u; im.alt = ''; im.className = n.dataset.cls || ''; n.replaceWith(im); };
   if (n.dataset.lz) {
     const t = byId.get(n.dataset.lz);
     if (t && off.hasCover(t.id)) off.coverURL(t.id).then(swap).catch(() => {}); // downloaded: cover comes from the phone, no internet

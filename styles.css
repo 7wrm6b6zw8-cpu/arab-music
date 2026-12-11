@@ -49,7 +49,7 @@ h2.g{margin-top:14px;font-size:26px;font-weight:600}
 .gc img,.gc .ph{width:52px;height:52px;flex:none;object-fit:cover;border-radius:0;font-size:18px}
 .gc b{font-size:12.5px;font-weight:500;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ph{display:flex;align-items:center;justify-content:center;background:var(--p,#6B1A33);color:rgba(255,255,255,.88);font-weight:600;font-size:20px}
-.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:6px 0;content-visibility:auto;contain-intrinsic-size:auto 64px}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:6px 0}
 .row>img,.row>.ph{width:52px;height:52px;border-radius:10px;flex:none;object-fit:cover;background:var(--card)}
 .n{width:26px;flex:none;text-align:center;font-size:24px;font-weight:600;color:var(--gold)}
 .m{flex:1;min-width:0}
