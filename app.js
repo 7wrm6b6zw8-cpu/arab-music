@@ -1,4 +1,4 @@
-import * as api from './bodoApi.js?v=10';
+import * as api from './bodoApi.js?v=13';
 import * as off from './offline.js?v=9';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
@@ -20,7 +20,6 @@ const fmt = s => isFinite(s) && s > 0 ? Math.floor(s / 60) + ':' + String(Math.f
 const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB';
 const isFav = t => st.fav.some(x => x.id === t.id);
 const isCur = t => st.queue[st.idx]?.id === t.id;
-const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 let tt; const toast = m => { let e = $('#toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; document.body.append(e); } e.textContent = m; e.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('show'), 2600); };
 
 /* ---------- colors: burgundy, black and wine tones only ---------- */
@@ -134,7 +133,7 @@ const io = new IntersectionObserver(es => es.forEach(e => {
     const t = byId.get(D.lz);
     if (t && off.hasCover(t.id)) off.coverURL(t.id).then(swap).catch(() => {}); // downloaded: cover comes from the phone, no internet
     else if (t && online) lzRun(() => coverFor(t).then(u => { swap(api.sz(u, 200)); fillWho(t); }).catch(() => {}), n);
-  } else if (D.az && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.nm || ''); if (u) return swap(api.sz(u, 200)); swap((await api.artist(+D.az)).cover); })().catch(() => {}), n);
+  } else if (D.az && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.nm || ''); if (u) return swap(api.sz(u, 200)); const c = (await api.artist(+D.az)).cover; if (c && !api.sharedPic(c)) swap(c); })().catch(() => {}), n);
   else if (D.fz && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.fz); if (u) return swap(api.sz(u, 200)); swap((await api.foreignInfo(D.fz)).picture); })().catch(() => {}), n);
 }), { rootMargin: '250px' });
 // the rest of a long list is added when you get near the end
@@ -281,7 +280,7 @@ const V = {
   home() {
     const offline = !navigator.onLine, rc = st.recent.slice(0, 6); lists.rc = rc; labels.rc = 'Recently played'; rc.forEach(t => byId.set(String(t.id), t));
     const inst = window.__bip && !matchMedia('(display-mode: standalone)').matches ? `<button class="chip gold" data-act="install">${ic('download')}Install BODO on your phone</button>` : '';
-    const head = `<div class="hello"><small>${greet().toUpperCase()}</small><h2>What are we playing?</h2>${inst ? '<div class="inst">' + inst + '</div>' : ''}</div><div class="moods">${MOOD_CHIPS.map(([k, l, i]) => `<button class="mchip${st.mood === k ? ' on' : ''}" data-act="mood" data-k="${k}">${i ? ic(i) : ''}${l}</button>`).join('')}</div>`;
+    const head = `<div class="hello"><h2>What are we playing?</h2>${inst ? '<div class="inst">' + inst + '</div>' : ''}</div><div class="moods">${MOOD_CHIPS.map(([k, l, i]) => `<button class="mchip${st.mood === k ? ' on' : ''}" data-act="mood" data-k="${k}">${i ? ic(i) : ''}${l}</button>`).join('')}</div>`;
         const grid = rc.length ? '<div class="grid">' + rc.map((t, i) => `<div class="gc" data-act="play" data-c="rc" data-i="${i}">${art(t)}<b>${esc(t.title)}</b></div>`).join('') + '</div>' : '';
     if (offline) {
       const d = tracksOf(off.all());
@@ -315,7 +314,7 @@ const V = {
     try {
       const a = await api.artist(id); if (k !== rtok) return;
       const pop = api.rankPool(a.songs.slice().sort((x, y) => y.plays - x.plays), 'pop', 10), late = a.songs.slice().sort((x, y) => y.id - x.id).filter(s => !pop.some(p => p.id === s.id)).slice(0, 5);
-      el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, a.cover, 300, 'c') || phU('artist', '', a.name, 300, 'c', a.name, a.name)}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs${a.albums.length ? ' · ' + a.albums.length + ' albums' : ''}</small></div></div>`
+      el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, (api.sharedPic(a.cover) ? '' : a.cover), 300, 'c') || phU('artist', '', a.name, 300, 'c', a.name, a.name)}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs${a.albums.length ? ' · ' + a.albums.length + ' albums' : ''}</small></div></div>`
         + acts('ar') + '<h2>Popular</h2>' + list(pop, 'ap', { label: a.name }) + (late.length ? '<h2>Latest releases</h2>' + list(late, 'al2', { label: a.name }) : '') + (a.albums.length ? '<h2>Albums</h2><div class="hs">' + a.albums.map(ac).join('') + '</div>' : '') + '<h2>All songs</h2>' + list(a.songs, 'ar', { label: a.name });
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
   },

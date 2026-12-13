@@ -57,7 +57,7 @@ async function doc(path) {
   return new DOMParser().parseFromString(await r.text(), 'text/html');
 }
 const abs = u => !u ? '' : /^https?:/.test(u) ? u : u.startsWith('//') ? 'https:' + u : u.startsWith('/') ? BASE + u : BASE + '/' + u;
-const goodCover = u => { u = abs(u); return u && !/empty\.png|twitter\.png|logo\.png/.test(u) ? u : ''; };
+const goodCover = u => { u = abs(u); return u && !/empty\.png|twitter\.png|logo|default|avatar|placeholder|no[-_]?(image|photo|pic)|blank\.|\/icons?[-_./]/i.test(u.replace(/^https?:\/\/[^/]+/, '')) ? u : ''; }; // the site's logo / default pictures are not covers
 const txt = e => (e?.textContent || '').replace(/\s+/g, ' ').trim();
 const idRe = {}; // one compiled pattern per kind (a page has thousands of links)
 const idOf = (h, k) => { const re = idRe[k] || (idRe[k] = new RegExp('/' + k + '/(\\d+)\\.html')); const m = (h || '').match(re); return m ? +m[1] : null; };
@@ -300,16 +300,20 @@ export const dedupe = l => { const s = new Set(); return l.filter(t => { const k
 /* ---------- iTunes pictures (songs, albums, artists) ----------
    The Worker's /art looks the picture up on iTunes (and falls back to Deezer). A found picture is saved for 30 days on the phone. */
 const hsh = s => { let x = 0; for (const c of String(s)) x = (Math.imul(31, x) + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
-const artKey = (type, title, artist) => 'it1' + type + hsh(norm(title) + '|' + norm(artist));
+const artKey = (type, title, artist) => (type === 'artist' ? 'it2' : 'it1') + type + hsh(norm(title) + '|' + norm(artist)); // artists: it2 = V13 photos (old saved ones were often wrong)
 let noArt = false; // an old Worker without /art: stop asking
 export const peekArt = (type, title, artist = '') => { // instant answer from memory / saved copy, no network
+  if (type === 'artist' && PHOTO_FIX[artist]) return PHOTO_FIX[artist];
   const k = artKey(type, title, artist), m = mem.get(k); if (m && m.v) return m.v;
   const s = lsGet('c_' + k); if (s && s.v) { mem.set(k, s); return s.v; } return '';
 };
+// Put a picture by hand for any artist: PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'  (the name must be written as it shows in the app)
+export const PHOTO_FIX = {};
 export const itArt = (type, title, artist = '') => {
+  if (type === 'artist' && PHOTO_FIX[artist]) return Promise.resolve(PHOTO_FIX[artist]);
   if (noArt || !(title || artist)) return Promise.resolve('');
   return cached(artKey(type, title, artist), 30 * DAY, async () => {
-    const r = await fetch(`${WORKER}/art?${new URLSearchParams({ type, title: title || '', artist: artist || '' })}`);
+    const r = await fetch(`${WORKER}/art?${new URLSearchParams({ type, title: title || '', artist: artist || '', ...(type === 'artist' ? { v: '13' } : {}) })}`);
     if (r.status === 404) { noArt = true; return ''; }
     if (!r.ok) throw new Error('HTTP ' + r.status); // temporary problem: do not remember it as "no picture"
     return (await r.json()).url || '';
@@ -330,10 +334,19 @@ export const directory = () => cached('dir', 7 * DAY, async () => {
   for (const o of res) for (const [id, name] of o) if (!seen.has(id)) { seen.add(id); out.push({ id, name }); }
   return out;
 });
+// The site gives the same default picture (its logo or a grey person) to artists without a photo.
+// If one picture shows up for two or more different artists, it is that default: we never show it as an artist photo.
+const picOwners = (() => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem('am_picown') || '{}'))); } catch { return new Map(); } })();
+const noteOwner = (u, id) => {
+  if (!u) return; const k = u.replace(/^https?:\/\/[^/]+/, '').slice(-90), s = picOwners.get(k) || [];
+  if (s.includes(id)) return; s.push(id); picOwners.set(k, s.slice(0, 3));
+  try { localStorage.setItem('am_picown', JSON.stringify(Object.fromEntries([...picOwners].slice(-80)))); } catch {}
+};
+export const sharedPic = u => !!u && (picOwners.get(u.replace(/^https?:\/\/[^/]+/, '').slice(-90)) || []).length >= 2;
 const loadArtist = id => cached('ar' + id, DAY, async () => {
   const d = await doc(`singer/${id}.html`);
   const name = (d.title.match(/تحميل اغاني\s*-\s*(.+?)\s*-\s*mp3/i) || [])[1] || txt(d.querySelector('h1'));
-  const cover = goodCover(meta(d, 'og:image'));
+  const cover = goodCover(meta(d, 'og:image')); noteOwner(cover, id);
   const songs = parseSongs(d, { artist: name, artistId: id, cover });
   return { id, name, cover, count: +(txt(d.body).match(/عدد الأغاني:?\s*(\d+)/)?.[1] || songs.length), albums: parseAlbums(d, { artist: name }), songs: songs.map(s => [s.id, s.title, s.plays, s.duration]) };
 });

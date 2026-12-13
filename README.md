@@ -48,3 +48,13 @@ Upload the contents of this folder to the same static host currently serving BOD
 - Glass interface with a slow moving background that takes its colors from the cover that is playing.
 - Full player: glow, ripples and a floating cover behind the artwork; the cover shrinks and the motion stops when paused.
 - **Deploy the Worker too**: `worker-V12.js` replaces V11.js (iTunes artist pictures + iTunes pictures allowed in `/file`, needed for color extraction and offline cover downloads).
+
+## V13
+
+- New logo (header, home-screen icon, PWA icons). The "BODO" text next to the logo was removed; the logo is a bit bigger.
+- Removed the "Good morning / afternoon / evening" line from the home screen.
+- Artist pictures: only a real artist photo is shown. `worker-V13.js` matches the artist name strictly on Deezer (Arabic names are also matched to their Latin spelling, e.g. محمد منير = Mohamed Mounir). Sources are Deezer (artist photo) first, then iTunes (the artist's own album cover) with strict rules: the iTunes artist name must be the same name, compilations/Christmas/remix albums are skipped, and the artist with the most albums wins. When no sure match exists, the app shows a clean colored tile with the first letter.
+- The site's own default / logo picture is never used as an artist photo.
+- Old saved artist pictures on phones are dropped automatically (new cache key), nothing to clear by hand.
+- `PHOTO_FIX` in `bodoApi.js`: add `PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'` to force a picture for any artist.
+- **Deploy the Worker too**: `worker-V13.js` replaces `worker-V12.js`.
