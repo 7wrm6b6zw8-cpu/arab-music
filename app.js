@@ -1,11 +1,11 @@
-import * as api from './bodoApi.js?v=9';
-import * as off from './offline.js?v=9';
-import * as sound from './sound.js?v=12';
-import * as lyr from './lyrics.js?v=13';
-import * as artm from './art.js?v=13';
-import * as lib from './library.js?v=12';
+import * as api from './bodoApi.js?v=14';
+import * as off from './offline.js?v=14';
+import * as sound from './sound.js?v=14';
+import * as lyr from './lyrics.js?v=14';
+import * as artm from './art.js?v=14';
+import * as lib from './library.js?v=14';
 const $ = s => document.querySelector(s), el = $('#view');
-if (api.BUILD !== 9 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
+if (api.BUILD !== 14 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version (found build ' + (Number(api.BUILD) || 'none') + ', need 14). Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
 sound.config({ WORKER: api.WORKER }); artm.config({ WORKER: api.WORKER }); lyr.config({ WORKER: api.WORKER, makeRoom: api.makeRoom });
 const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
