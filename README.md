@@ -1,42 +1,19 @@
-# BODO Music
+# BODO
 
-A lightweight, mobile-first music discovery web app.
+A music player for the web (works as an app on your phone). Plain JavaScript, no build step. Host the folder on GitHub Pages.
 
-## What changed
+## Files
+- `index.html`, `app.js`, `styles.css` – the app and its look
+- `bodoApi.js` – talks to the music site through the Worker (search, artists, albums, mixes)
+- `offline.js` – downloads and plays without internet
+- `sound.js` – equalizer, speed, crossfade, visualizer
+- `lyrics.js` – timed lyrics · `art.js` – sharper covers and the glow colours · `library.js` – smart playlists, backup, search in your library
+- `sw.js` – lets the app open instantly and without internet
+- `worker.js` is NOT in this folder: paste it into your Cloudflare Worker (it serves the pages, songs, lyrics and covers)
 
-- Egypt-first discovery using the Apple Music RSS chart feed.
-- Arab-region discovery combines the Saudi Arabia and UAE storefront charts; the UI labels this source explicitly rather than presenting it as one official pan-Arab ranking.
-- A global discovery section using the US storefront chart.
-- Chart entries are metadata only. When a user taps one, BODO searches the connected playback catalogs and only plays a close title/artist match; it does not play an unrelated result.
-- Personalized Daily Mix weighting now uses favorites, recent listening, play counts, and early skips stored locally on the device.
-- More defensive source adapters, input validation, timeouts, empty-response handling, and explicit playback-source validation.
-- Existing playlists, favorites, recent tracks, player controls, and the deployed Worker URL are retained.
+## Updating
+1. Upload the files. 2. Paste the new `worker.js` in Cloudflare. 3. Open the app twice (the first time it only downloads the update).
+When you change a file, raise its `?v=` number in `index.html` / `app.js` and the version in `sw.js`.
 
-## Run locally
-
-Serve this directory over HTTP (ES modules and fetch do not work reliably from `file://`). For example:
-
-```bash
-python3 -m http.server 8080
-```
-
-Then open `http://localhost:8080`.
-
-## Test
-
-```bash
-npm test
-```
-
-The test suite covers source normalization, unsupported playback sources, and chart-to-track matching. Live chart availability, browser autoplay, the deployed Cloudflare Worker, and third-party playback must still be tested in the target browser/device.
-
-## Deployment
-
-Upload the contents of this folder to the same static host currently serving BODO. Keep the current Cloudflare Worker deployment and its existing routes. The Worker source itself was not included as a separate uploaded file in this package, so it has not been rewritten or redeployed here.
-
-## Data and playback notes
-
-- Apple chart feeds are used for discovery metadata; they are not audio streams. Apple documents region-specific catalog charts and RSS resources in its developer materials.
-- Audius playback is limited to tracks returned by Audius.
-- Keep Albumaty playback only where you have the necessary rights and permission to use its recordings and endpoints. A URL being publicly reachable is not, by itself, proof of a license or redistribution permission.
-- No API secrets or private tokens are included in this project.
+## Sound
+Songs play directly from the music site. Turning on the equalizer, crossfade or visualizer makes songs come through the Worker instead, which starts a little slower. Speed works either way.
