@@ -1,6 +1,6 @@
 // BODO data layer: talks to the Cloudflare Worker (/page proxy), parses Albumaty pages in the browser.
 export const WORKER = 'https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev';
-export const BUILD = 14; // app.js checks this to be sure it is paired with the right version of this file
+export const BUILD = 10; // app.js checks this to be sure it is paired with the right version of this file
 const BASE = 'https://www.albumaty.com', DAY = 864e5, MIN = 6e4;
 
 /* ---------- cache ---------- */
@@ -297,6 +297,28 @@ const dayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.g
 const weekKey = () => { const d = new Date(); return d.getFullYear() + 'w' + Math.floor((d - new Date(d.getFullYear(), 0, 1)) / (7 * DAY)); };
 export const dedupe = l => { const s = new Set(); return l.filter(t => { const k = norm(t.title) + '|' + (t.artistId || t.artist); return s.has(k) ? false : (s.add(k), true); }); };
 
+/* ---------- iTunes pictures (songs, albums, artists) ----------
+   The Worker's /art looks the picture up on iTunes (and falls back to Deezer). A found picture is saved for 30 days on the phone. */
+const hsh = s => { let x = 0; for (const c of String(s)) x = (Math.imul(31, x) + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
+const artKey = (type, title, artist) => 'it1' + type + hsh(norm(title) + '|' + norm(artist));
+let noArt = false; // an old Worker without /art: stop asking
+export const peekArt = (type, title, artist = '') => { // instant answer from memory / saved copy, no network
+  const k = artKey(type, title, artist), m = mem.get(k); if (m && m.v) return m.v;
+  const s = lsGet('c_' + k); if (s && s.v) { mem.set(k, s); return s.v; } return '';
+};
+export const itArt = (type, title, artist = '') => {
+  if (noArt || !(title || artist)) return Promise.resolve('');
+  return cached(artKey(type, title, artist), 30 * DAY, async () => {
+    const r = await fetch(`${WORKER}/art?${new URLSearchParams({ type, title: title || '', artist: artist || '' })}`);
+    if (r.status === 404) { noArt = true; return ''; }
+    if (!r.ok) throw new Error('HTTP ' + r.status); // temporary problem: do not remember it as "no picture"
+    return (await r.json()).url || '';
+  }).catch(() => '');
+};
+// iTunes pictures can be asked at any size: small ones for lists (fast), big ones for the player
+export const sz = (u, n) => u && /mzstatic\.com/.test(u) ? u.replace(/\/\d+x\d+bb\./, `/${n}x${n}bb.`) : u;
+export const isIt = u => /mzstatic\.com/.test(u || '');
+
 /* ---------- pages ---------- */
 export const directory = () => cached('dir', 7 * DAY, async () => {
   const res = await Promise.all([1, 2, 3, 11, 12, 13].map(n => doc(`cat/${n}.html`).then(d => {
@@ -362,7 +384,7 @@ export async function resolve(t) { // fetch the real mp3 + cover when a song is 
   });
   if (!r.mp3) throw new Error('no audio');
   t.mp3 = r.mp3; t._r = 1;
-  if (r.cover) t.cover = r.cover;
+  if (r.cover && !isIt(t.cover)) t.cover = r.cover; // an iTunes cover found earlier is better than the site's small one
   t.album = t.album || r.album; t.artist = t.artist || r.artist; t.artistId = t.artistId || r.artistId; t.duration = t.duration || r.duration;
   return t;
 }
