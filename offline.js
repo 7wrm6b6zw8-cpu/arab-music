@@ -1,8 +1,8 @@
 // BODO offline storage: downloaded songs live inside the phone (IndexedDB) and play without internet.
-let cfg = {}; // filled in by app.js: { WORKER, resolve }
+let cfg = {};
 export const config = c => { cfg = c; };
 
-const meta = new Map(); // id -> info about each downloaded song (kept in memory for fast checks)
+const meta = new Map();
 let dbp;
 const open = () => dbp || (dbp = new Promise((res, rej) => {
   const r = indexedDB.open('bodo-offline', 1);
@@ -29,7 +29,7 @@ export const persist = () => navigator.storage?.persist?.().catch(() => {});
 export const estimate = () => navigator.storage?.estimate?.().catch(() => null);
 
 export async function save(t, onProgress = () => {}) {
-  await cfg.resolve(t); // find the song's real file address
+  await cfg.resolve(t);
   const r = await fetch(`${cfg.WORKER}/file?u=${encodeURIComponent(t.mp3)}`);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const total = +r.headers.get('Content-Length') || 0, chunks = []; let got = 0;
@@ -39,7 +39,7 @@ export async function save(t, onProgress = () => {}) {
   } else chunks.push(new Uint8Array(await r.arrayBuffer()));
   const ct = r.headers.get('Content-Type') || '';
   const audio = new Blob(chunks, { type: /audio/.test(ct) ? ct : 'audio/mpeg' });
-  if (audio.size < 20000) throw new Error('bad file'); // a tiny reply is an error page, not music
+  if (audio.size < 20000) throw new Error('bad file');
   let cover = null;
   if (/dzcdn\.net|mzstatic\.com/.test(t.cover || '')) { try { const c = await fetch(`${cfg.WORKER}/file?u=${encodeURIComponent(t.cover)}`); if (c.ok) cover = await c.blob(); } catch {} }
   const m = { id: t.id, title: t.title, artist: t.artist || '', artistId: t.artistId || null, album: t.album || '', duration: t.duration || 0, size: audio.size + (cover?.size || 0), ts: Date.now(), cover: !!cover };
@@ -49,27 +49,33 @@ export async function save(t, onProgress = () => {}) {
 }
 
 const urls = new Map(), covers = new Map();
-export const peekURL = id => urls.get(id); // already opened: usable without waiting
-export async function url(id) { // temporary links to the saved file, for the audio player
+export const peekURL = id => urls.get(id);
+export async function url(id) {
   if (urls.has(id)) return urls.get(id);
   const d = await open(), f = await rq(d.transaction('files').objectStore('files').get(id));
   if (!f) return null;
   const o = { audio: URL.createObjectURL(f.audio), cover: f.cover ? URL.createObjectURL(f.cover) : '' };
   urls.set(id, o);
-  if (urls.size > 4) { const k = urls.keys().next().value, v = urls.get(k); URL.revokeObjectURL(v.audio); urls.delete(k); }
+  if (urls.size > 4) { const k = urls.keys().next().value, v = urls.get(k); URL.revokeObjectURL(v.audio); if (v.cover) URL.revokeObjectURL(v.cover); urls.delete(k); }
   return o;
 }
 export async function coverURL(id) {
   if (covers.has(id)) return covers.get(id);
   const d = await open(), f = await rq(d.transaction('files').objectStore('files').get(id));
   const u = f?.cover ? URL.createObjectURL(f.cover) : '';
-  covers.set(id, u); return u;
+  covers.set(id, u);
+  if (covers.size > 100) { const k = covers.keys().next().value, old = covers.get(k); if (old) URL.revokeObjectURL(old); covers.delete(k); }
+  return u;
 }
 export async function remove(id) {
   await write((ms, fs) => { ms.delete(id); fs.delete(id); });
-  meta.delete(id); const u = urls.get(id); if (u) { URL.revokeObjectURL(u.audio); urls.delete(id); }
+  meta.delete(id);
+  const u = urls.get(id); if (u) { URL.revokeObjectURL(u.audio); if (u.cover) URL.revokeObjectURL(u.cover); urls.delete(id); }
+  const c = covers.get(id); if (c) { URL.revokeObjectURL(c); covers.delete(id); }
 }
 export async function clear() {
   await write((ms, fs) => { ms.clear(); fs.clear(); });
-  meta.clear(); urls.forEach(u => URL.revokeObjectURL(u.audio)); urls.clear();
+  meta.clear();
+  urls.forEach(u => { URL.revokeObjectURL(u.audio); if (u.cover) URL.revokeObjectURL(u.cover); }); urls.clear();
+  covers.forEach(c => { if (c) URL.revokeObjectURL(c); }); covers.clear();
 }
