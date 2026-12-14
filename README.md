@@ -49,6 +49,20 @@ Upload the contents of this folder to the same static host currently serving BOD
 - Full player: glow, ripples and a floating cover behind the artwork; the cover shrinks and the motion stops when paused.
 - **Deploy the Worker too**: `worker-V12.js` replaces V11.js (iTunes artist pictures + iTunes pictures allowed in `/file`, needed for color extraction and offline cover downloads).
 
+## V18
+
+- A song with no cover now shows its artist's photo (list rows, mini player, full player, lock screen and downloads). The real song cover still replaces it as soon as one is found. A letter tile only appears when there is no song cover and no artist photo.
+- No Worker change: the Worker stays `worker-V17.js`.
+
+## V17
+
+- Songs are now found through the artist's own Deezer catalog (his top 100 songs / albums), so an Arabic title is matched with its Latin spelling on Deezer (ليه = Leh) even when Deezer's text search finds nothing in Arabic. Same for albums.
+- Same-name artists (several "Nasser") are told apart by the song being looked up.
+- Check page: open `https://<your-worker>/check` and type an artist and a few of his songs. It shows the picture found and exactly why (which Deezer artists/songs it saw, what matched). `/art?...&debug=1` gives the same as JSON.
+- The app tells you (once a day) when the Worker on Cloudflare is older than the app needs.
+- Deezer answers are saved at the Worker for 6 hours (fewer calls, faster, no "too many requests").
+- The Worker file is `worker-V17.js`.
+
 ## V16
 
 - HD everywhere: the Worker always sends the biggest picture (Deezer 1000x1000, iTunes 1000x1000). The app shows 250px in lists and artist circles, 500px on album cards, and the full 1000px on artist/album headers, the full player, the lock screen and downloads. Songs of international artists (from the Worker's /dz) also get the 1000px cover now.
@@ -73,4 +87,4 @@ Upload the contents of this folder to the same static host currently serving BOD
 - Faster: fewer live blur effects, the background lights no longer animate all the time, animations stop while the player is closed, long lists draw only what is visible, Worker calls have a timeout and need one request instead of several.
 - Old saved pictures on phones are dropped automatically (new cache key).
 - `PHOTO_FIX` in `bodoApi.js` still forces a picture for any artist: `PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'`.
-- **Deploy the Worker too**: `worker-V16.js` replaces the Worker code on Cloudflare.
+- **Deploy the Worker too**: `worker-V17.js` replaces the Worker code on Cloudflare.

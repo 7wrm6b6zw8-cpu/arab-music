@@ -309,6 +309,8 @@ export const peekArt = (type, title, artist = '') => { // instant answer from me
 };
 // Put a picture by hand for any artist: PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'  (the name must be written as it shows in the app)
 export const PHOTO_FIX = {};
+export const WORKER_NEEDS = '17';
+export const workerVersion = () => fetch(`${WORKER}/art?ping=1`, { cache: 'no-store' }).then(r => r.json()).then(j => j.v || '').catch(() => null); // '' = an old Worker, null = no answer
 export const itArt = (type, title, artist = '', hint = '') => {
   if (type === 'artist' && PHOTO_FIX[artist]) return Promise.resolve(PHOTO_FIX[artist]);
   if (noArt || !(title || artist)) return Promise.resolve('');

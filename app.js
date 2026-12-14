@@ -1,4 +1,4 @@
-import * as api from './bodoApi.js?v=16';
+import * as api from './bodoApi.js?v=17';
 import * as off from './offline.js?v=10';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
@@ -72,6 +72,8 @@ const pic = (type, title, artist, cover, n, cls = '', hint = '') => {
 const phU = (type, title, artist, n, cls, seed, txt, hint = '') => `<div class="ph${cls ? ' ' + cls : ''}" style="--p:${pcol(seed)}" ${itAttr(type, title, artist)}${hint ? ` data-uh="${esc(hint)}"` : ''} data-us="${n}" data-cls="${cls}">${initial(txt)}</div>`;
 const art = t => {
   const c = api.peekArt('song', t.title, t.artist) || (api.isIt(t.cover) ? t.cover : ''); t.cover = c;
+  const af = !c && t.artist ? api.peekArt('artist', '', t.artist) : ''; // no song cover: the artist's photo, and the real cover is still looked for
+  if (af) return `<img class="fi" src="${esc(api.sz(af, 250))}" alt="" decoding="async" loading="lazy" ${itAttr('song', t.title, t.artist)} data-uid="${t.id}" data-us="250">`;
   return c ? `<img class="fi" src="${esc(api.sz(c, 250))}" alt="" decoding="async" loading="lazy">`
     : `<div class="ph" style="--p:${pcol(t.title)}" data-lz="${t.id}">${initial(t.title)}</div>`;
 };
@@ -114,7 +116,7 @@ async function coverFor(t) {
   if (!t.artist && t.src !== 'mp3pm') await api.resolve(t).catch(() => {});
   const u = await api.itArt('song', t.title, t.artist);
   if (u) { t.cover = u; return u; }
-  return '';
+  return t.artist ? await api.itArt('artist', '', t.artist, t.title) : ''; // no cover for this song: the artist's own photo
 }
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const n = e.target; io.unobserve(n);
@@ -178,7 +180,7 @@ async function runDl() {
   dl.busy = true; dl.stop = false;
   while (dl.q.length && !dl.stop) {
     const t = dl.cur = dl.q.shift(); dl.pct = 0; drawDl();
-    try { if (!api.isIt(t.cover)) t.cover = await api.itArt('song', t.title, t.artist).catch(() => '') || ''; await off.save(t, p => { dl.pct = p; drawDl(); }); dl.done++; markDl(t.id); }
+    try { if (!api.isIt(t.cover)) t.cover = await api.itArt('song', t.title, t.artist).catch(() => '') || (t.artist ? await api.itArt('artist', '', t.artist, t.title).catch(() => '') : '') || ''; await off.save(t, p => { dl.pct = p; drawDl(); }); dl.done++; markDl(t.id); }
     catch (e) { dl.fail++; if (/quota|storage/i.test(e.name + e.message)) { toast('Your phone storage is full'); dl.q.length = 0; } }
   }
   const msg = dl.stop ? 'Downloads stopped' : dl.done ? `Downloaded ${dl.done} song${dl.done > 1 ? 's' : ''}${dl.fail ? ' (' + dl.fail + ' failed)' : ''}. Ready offline.` : 'Download failed. Check your connection and try again.';
@@ -374,7 +376,7 @@ const back = () => { const p = st.stack.pop(); if (p) go(p.v, p.a, { back: 1, y:
 const ms = navigator.mediaSession;
 function msMeta(t, cov) {
   if (!ms) return;
-  const c = cov || (api.isIt(t.cover) ? t.cover : ''); let src = ''; try { src = c ? new URL(c, location.href).href : ''; } catch {}
+  const c = cov || (api.isIt(t.cover) ? t.cover : '') || api.peekArt('artist', '', t.artist); let src = ''; try { src = c ? new URL(c, location.href).href : ''; } catch {}
   try { ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || 'BODO', artwork: src ? [{ src, sizes: '512x512' }] : [] }); } catch {}
 }
 function bindMS() {
@@ -398,7 +400,10 @@ function play(l, i, label) { st.queue = l.slice(); st.idx = i; st.fails = 0; st.
 let lt = 0;
 function upgradeCover(t) { // the playing song gets its iTunes cover (lock screen, mini player and full player follow)
   if (api.isIt(t.cover) || !navigator.onLine || off.hasCover(t.id)) return;
-  api.itArt('song', t.title, t.artist).then(u => { if (u && u !== t.cover) { t.cover = u; if (isCur(t)) { msMeta(t, t._lc); drawP(); } } });
+  api.itArt('song', t.title, t.artist).then(u => {
+    if (u && u !== t.cover) { t.cover = u; if (isCur(t)) { msMeta(t, t._lc); drawP(); } }
+    else if (!u && t.artist) api.itArt('artist', '', t.artist, t.title).then(p => { if (p && isCur(t)) { msMeta(t, t._lc); drawP(); } }); // no song cover: the artist's photo
+  });
 }
 async function load() {
   const t = st.queue[st.idx]; if (!t) return; const my = ++lt; st.err = ''; const pk = api.peekArt('song', t.title, t.artist); if (pk) t.cover = pk; msMeta(t, t._lc); drawP();
@@ -567,7 +572,7 @@ function drawNow() {
   document.body.classList.toggle('playing', !au.paused);
   document.querySelectorAll('.row.cur').forEach(n => n.classList.remove('cur'));
   document.querySelectorAll(`.row[data-id="${t.id}"]`).forEach(n => n.classList.add('cur'));
-  const cover = (!navigator.onLine && t._lc) || (api.isIt(t.cover) ? t.cover : '') || t._lc || '';
+  const cover = (!navigator.onLine && t._lc) || (api.isIt(t.cover) ? t.cover : '') || api.peekArt('artist', '', t.artist) || t._lc || '';
   const pl = ic(au.paused ? 'play' : 'pause'), w = au.duration ? au.currentTime / au.duration : 0;
   tintFor(cover, t.title);
   if (!m.__b) { m.__b = 1; m.innerHTML = MINI_HTML; }
@@ -670,3 +675,5 @@ addEventListener('online', () => { toast('Back online'); if (st.view === 'home')
 addEventListener('bip', () => { if (st.view === 'home' && st.mood === 'all') go('home'); });
 const offReady = off.init().catch(() => {}); // the phone's saved songs load in parallel, the screen doesn't wait for them
 if (navigator.onLine) { go('home'); offReady.then(() => off.all().forEach(m => markDl(m.id))); } else offReady.finally(() => go('home'));
+// the Worker is a separate upload: tell once a day if the one on Cloudflare is older than this app needs
+if (navigator.onLine && localStorage.getItem('am_wv') !== new Date().toDateString()) setTimeout(() => api.workerVersion().then(v => { if (v !== null && v !== api.WORKER_NEEDS) { localStorage.setItem('am_wv', new Date().toDateString()); toast('Cloudflare Worker is old: upload worker-V17.js'); } }), 4000);
