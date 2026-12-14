@@ -1,17 +1,26 @@
-import * as api from './bodoApi.js?v=17';
+import * as api from './bodoApi.js?v=19';
 import * as off from './offline.js?v=10';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
-const L = (k, d) => { try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
+const sPending = new Map(); let sTimer = 0;
+const L = (k, d) => { if (sPending.has(k)) return sPending.get(k); try { return JSON.parse(localStorage.getItem('am_' + k)) ?? d; } catch { return d; } };
 const SKIP = ['mp3', '_r', 'play', '_lc', 'exp', '_auto']; // temporary links are never saved
-const S = (k, v) => {
-  let j; try { j = JSON.stringify(v, (key, val) => SKIP.includes(key) ? undefined : val); } catch { return; }
-  try { localStorage.setItem('am_' + k, j); }
-  catch { if (api.makeRoom(j.length * 2 + 200000)) try { localStorage.setItem('am_' + k, j); } catch {} } // storage full: free old cache, then save again
+const flushS = () => {
+  sTimer = 0;
+  for (const [k, v] of sPending) {
+    sPending.delete(k);
+    let j; try { j = JSON.stringify(v, (key, val) => SKIP.includes(key) ? undefined : val); } catch { continue; }
+    try { localStorage.setItem('am_' + k, j); }
+    catch { if (api.makeRoom(j.length * 2 + 200000)) try { localStorage.setItem('am_' + k, j); } catch {} }
+  }
 };
+const S = (k, v) => { sPending.set(k, v); if (!sTimer) sTimer = setTimeout(flushS, 0); };
+addEventListener('pagehide', flushS);
 const st = { fav: L('fav', []), recent: L('recent', []), pl: L('pl', {}), hist: L('hist', []), ap: L('ap', {}), queue: [], idx: -1, shuf: false, rep: 0, view: 'home', arg: null, tab: 'home', stack: [], open: null, q: '', err: '', ext: false, fails: 0, mood: 'all', src: '', sleep: 0, sleepMin: 0 };
 const au = new Audio(); au.preload = 'none';
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+const auNext = isIOS ? null : (() => { const a = new Audio(); a.preload = 'metadata'; return a; })();
 const lists = {}, labels = {}, byId = new Map(), mixReg = new Map();
 const dl = { q: [], busy: false, cur: null, done: 0, total: 0, fail: 0, pct: 0, stop: false };
 let rtok = 0;
@@ -67,17 +76,17 @@ const itAttr = (type, title, artist) => `data-ut="${type}" data-ui="${esc(title)
 // one picture: the iTunes one if we already know it, else the site's own (it is swapped for the iTunes one when it scrolls into view)
 const pic = (type, title, artist, cover, n, cls = '', hint = '') => {
   const c = api.peekArt(type, title, artist) || (api.isIt(cover) ? cover : ''); if (!c) return ''; // ONE picture source: Deezer. No picture yet = colored tile that is filled when seen
-  return `<img class="fi${cls ? ' ' + cls : ''}" src="${esc(api.sz(c, n))}" alt="" decoding="async" loading="lazy">`;
+  return `<img class="fi${cls ? ' ' + cls : ''}" src="${esc(api.sz(c, n))}" alt="" decoding="async" loading="lazy" referrerpolicy="no-referrer">`;
 };
 const phU = (type, title, artist, n, cls, seed, txt, hint = '') => `<div class="ph${cls ? ' ' + cls : ''}" style="--p:${pcol(seed)}" ${itAttr(type, title, artist)}${hint ? ` data-uh="${esc(hint)}"` : ''} data-us="${n}" data-cls="${cls}">${initial(txt)}</div>`;
 const art = t => {
   const c = api.peekArt('song', t.title, t.artist) || (api.isIt(t.cover) ? t.cover : ''); t.cover = c;
   const af = !c && t.artist ? api.peekArt('artist', '', t.artist) : ''; // no song cover: the artist's photo, and the real cover is still looked for
-  if (af) return `<img class="fi" src="${esc(api.sz(af, 250))}" alt="" decoding="async" loading="lazy" ${itAttr('song', t.title, t.artist)} data-uid="${t.id}" data-us="250">`;
-  return c ? `<img class="fi" src="${esc(api.sz(c, 250))}" alt="" decoding="async" loading="lazy">`
+  if (af) return `<img class="fi" src="${esc(api.sz(af, 250))}" alt="" decoding="async" loading="lazy" referrerpolicy="no-referrer" ${itAttr('song', t.title, t.artist)} data-uid="${t.id}" data-us="250">`;
+  return c ? `<img class="fi" src="${esc(api.sz(c, 250))}" alt="" decoding="async" loading="lazy" referrerpolicy="no-referrer">`
     : `<div class="ph" style="--p:${pcol(t.title)}" data-lz="${t.id}">${initial(t.title)}</div>`;
 };
-const av = (a, ring) => `<div class="av${ring ? ' loved' : ''}" data-act="artist" data-id="${a.id}">${pic('artist', '', a.name, a.cover, 200, 'c') || `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-nm="${esc(a.name)}" data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`;
+const av = (a, ring) => { const h = api.peekArtistHint(a.id); return `<div class="av${ring ? ' loved' : ''}" data-act="artist" data-id="${a.id}">${pic('artist', '', a.name, a.cover, 200, 'c') || `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-nm="${esc(a.name)}"${h ? ` data-uh="${esc(h)}"` : ''} data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`; };
 const avf = n => `<div class="av" data-act="fartist" data-n="${esc(n)}">${pic('artist', '', n, '', 200, 'c') || `<div class="ph c" style="--p:${pcol(n)}" data-fz="${esc(n)}" data-cls="c">${initial(n)}</div>`}<span>${esc(n)}</span></div>`;
 const ac = a => `<div class="ac" data-act="album" data-id="${a.id}">${pic('album', a.title, a.artist, a.cover, 300) || phU('album', a.title, a.artist, 300, '', a.title, a.title)}<b>${esc(a.title)}</b><small>${esc([a.year, a.artist].filter(Boolean).join(' · '))}</small></div>`;
 const mixCard = s => { mixReg.set(s.key, s); const g = grad(s.key); return `<div class="mc" data-act="mixopen" data-k="${esc(s.key)}" style="--c1:${g[0]};--c2:${g[1]}"><b>${esc(s.title)}</b><small>${esc(s.sub || '')}</small></div>`; };
@@ -99,18 +108,22 @@ const backBar = () => `<button class="chip" data-act="goback">${ic('back')}Back<
 const acts = (c, extra = '') => `<div class="acts"><button class="big" data-act="playall" data-c="${esc(c)}" aria-label="Play all">${ic('play')}</button><button class="chip" data-act="shufall" data-c="${esc(c)}">${ic('shuf')}Shuffle</button><button class="chip" data-act="dlall" data-c="${esc(c)}">${ic('download')}Download</button>${extra}</div>`;
 const tracksOf = metas => metas.map(m => ({ id: m.id, title: m.title, artist: m.artist, artistId: m.artistId, album: m.album, duration: m.duration, plays: 0, cover: '', mp3: null }));
 
-// covers and artist photos load only when they scroll into view
-let lzBusy = 0; const lzQ = []; // only a few covers are fetched at a time, newest (what you see now) first
-const near = n => { const r = n.getBoundingClientRect(); return r.bottom > -500 && r.top < innerHeight + 500; };
+// covers and artist photos load only when they scroll into view (LIFO queue, zero layout reflow)
+let lzBusy = 0; const lzQ = [];
 const lzPump = () => {
-  while (lzBusy < 6 && lzQ.length) {
+  while (lzBusy < 8 && lzQ.length) {
     const [f, n] = lzQ.pop();
-    if (!n.isConnected) continue;            // the row is gone: don't fetch
-    if (!near(n)) { io.observe(n); continue; } // scrolled past: wait until it is seen again
+    if (!n.isConnected) continue;
     lzBusy++; f().finally(() => { lzBusy--; lzPump(); });
   }
 };
-const lzRun = (f, n) => { lzQ.push([f, n]); lzPump(); };
+const lzRun = (f, n) => {
+  if (lzQ.length > 24) {
+    const dropped = lzQ.splice(0, lzQ.length - 24);
+    for (const [, old] of dropped) if (old.isConnected) io.observe(old);
+  }
+  lzQ.push([f, n]); lzPump();
+};
 // a song's picture: iTunes first, then the site's own (its page also tells who sings it when the list did not)
 async function coverFor(t) {
   if (!t.artist && t.src !== 'mp3pm') await api.resolve(t).catch(() => {});
@@ -121,20 +134,28 @@ async function coverFor(t) {
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const n = e.target; io.unobserve(n);
   const D = n.dataset, online = navigator.onLine;
-  const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.alt = ''; im.decoding = 'async'; im.className = 'fi' + (D.cls ? ' ' + D.cls : ''); im.onload = () => im.classList.add('rdy'); im.src = u; n.replaceWith(im); };
+  const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.referrerPolicy = 'no-referrer'; im.alt = ''; im.decoding = 'async'; im.className = 'fi' + (D.cls ? ' ' + D.cls : ''); im.onload = () => im.classList.add('rdy'); im.src = u; n.replaceWith(im); };
   if (D.ut) { // has a picture (or a colored tile) that iTunes can improve
     if (!online || (D.uid && off.hasCover(D.uid))) return;
     lzRun(() => api.itArt(D.ut, D.ui, D.ua, D.uh || '').then(u => {
       if (!u || !n.isConnected) return;
       if (D.uid) { const t = byId.get(D.uid); if (t) t.cover = u; }
       const want = api.sz(u, +D.us || 250);
-      if (n.tagName === 'IMG') { const im = new Image(); im.onload = () => { if (n.isConnected) { n.src = want; delete n.dataset.ut; } }; im.src = want; } else swap(want);
+      if (n.tagName === 'IMG') { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => { if (n.isConnected) { n.src = want; delete n.dataset.ut; } }; im.src = want; } else swap(want);
     }), n);
   } else if (D.lz) {
     const t = byId.get(D.lz);
     if (t && off.hasCover(t.id)) off.coverURL(t.id).then(swap).catch(() => {}); // downloaded: cover comes from the phone, no internet
     else if (t && online) lzRun(() => coverFor(t).then(u => { swap(api.sz(u, 200)); fillWho(t); }).catch(() => {}), n);
-  } else if (D.az && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.nm || ''); if (u) swap(api.sz(u, 250)); })().catch(() => {}), n);
+  } else if (D.az && online) lzRun(() => (async () => {
+    let u = await api.itArt('artist', '', D.nm || '', D.uh || '');
+    if (!u && +D.az) {
+      const songs = await api.artistSongs(+D.az).catch(() => []);
+      const hint = songs.slice(0, 4).map(s => s.title).filter(Boolean).join('|');
+      if (hint) u = await api.itArt('artist', '', D.nm || '', hint);
+    }
+    if (u) swap(api.sz(u, 250));
+  })().catch(() => {}), n);
   else if (D.fz && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.fz); if (u) return swap(api.sz(u, 250)); const p = (await api.foreignInfo(D.fz)).picture; if (api.isIt(p)) swap(api.sz(p, 250)); })().catch(() => {}), n);
 }), { rootMargin: '250px' });
 // the rest of a long list is added when you get near the end
@@ -204,8 +225,8 @@ function openSheet(t, c, i) {
 const closeSheet = () => { const s = $('#sheet'); s.classList.remove('open'); setTimeout(() => { if (!s.classList.contains('open')) s.hidden = true; }, 230); };
 const plCover = n => { // playlist cover: 2x2 mosaic of its songs' covers, one cover, or a colored tile
   const cs = (st.pl[n] || []).map(x => api.peekArt('song', x.title, x.artist) || (api.isIt(x.cover) ? x.cover : '')).filter(Boolean);
-  if (cs.length >= 4) return `<div class="mos">${cs.slice(0, 4).map(c => `<img src="${esc(api.sz(c, 200))}" alt="">`).join('')}</div>`;
-  if (cs.length) return `<img src="${esc(api.sz(cs[0], 200))}" alt="">`;
+  if (cs.length >= 4) return `<div class="mos">${cs.slice(0, 4).map(c => `<img src="${esc(api.sz(c, 200))}" alt="" referrerpolicy="no-referrer">`).join('')}</div>`;
+  if (cs.length) return `<img src="${esc(api.sz(cs[0], 200))}" alt="" referrerpolicy="no-referrer">`;
   return `<div class="ph" style="--p:${pcol(n)}">${ic('list')}</div>`;
 };
 function plAdd(k, t) {
@@ -246,17 +267,19 @@ function sleepEnd() { if (!st.sleep) return; st.sleep = 0; st.sleepMin = 0; au.p
 setInterval(() => { if (st.sleep && Date.now() >= st.sleep) sleepEnd(); else if (st.sleep && !$('#full').hidden) drawP(); }, 30000);
 
 /* ---------- search ---------- */
-let tok = 0;
+let tok = 0, searchAc = null;
 async function run(q) {
   const r = $('#res'), n = ++tok; if (!r) return;
+  if (searchAc) { searchAc.abort(); searchAc = null; }
   if (q.length < 2) { r.innerHTML = '<h2>Browse all</h2><div class="bgrid">' + api.MOODS.map(mixCard).join('') + '</div>'; return; }
   if (!navigator.onLine) { r.innerHTML = `<div class="offb">${ic('wifioff')}<span>Search needs internet. Your downloads still play offline.</span></div>`; return; }
-  r.innerHTML = '<p class="ld">Searching…</p>';
+  const ac = searchAc = new AbortController();
   const paint = (x, final) => {
     if (n !== tok || !$('#res')) return;
     const top = x.topArtist;
     const any = top || x.best || (x.fa && x.fa.length) || x.artists.length || x.songs.length || x.foreign.length;
-    $('#res').innerHTML = (top ? `<div class="trc" data-act="artist" data-id="${top.id}">${pic('artist', '', top.name, top.cover, 200, 'c') || phU('artist', '', top.name, 200, 'c', top.name, top.name)}<div><b>${esc(top.name)}</b><small>Artist · ${top.count} songs · all songs and albums</small></div>${ic('fwd')}</div>` : '')
+    const topHint = [...x.popular, ...x.latest].slice(0, 4).map(s => s.title).filter(Boolean).join('|');
+    $('#res').innerHTML = (top ? `<div class="trc" data-act="artist" data-id="${top.id}">${pic('artist', '', top.name, top.cover, 200, 'c') || phU('artist', '', top.name, 200, 'c', top.name, top.name, topHint)}<div><b>${esc(top.name)}</b><small>Artist · ${top.count} songs · all songs and albums</small></div>${ic('fwd')}</div>` : '')
       + (x.fa && x.fa.length ? '<h2>International artists</h2><div class="hs">' + x.fa.map(avf).join('') + '</div>' : '')
       + (x.best ? '<h2>Best match</h2>' + list([x.best], 'sb', { label: 'Best match' }) + (lists.sb = [x.best, ...(x.alts || [])], '') : '')
       + (x.popular.length ? '<h2>Popular songs</h2>' + list(x.popular, 'sp', { label: top.name }) + `<button class="chip" data-act="artist" data-id="${top.id}">See all ${top.count} songs</button>` : '')
@@ -265,16 +288,28 @@ async function run(q) {
       + (x.songs.length ? '<h2>' + (top ? 'More songs' : 'Songs') + '</h2>' + list(x.songs, 's', { label: 'Search results' }) : '')
       + (x.foreign.length ? '<h2>International</h2>' + list(x.foreign, 'sf', { label: 'International' }) : '')
       + (x.albums.length ? '<h2>Albums</h2><div class="hs">' + x.albums.map(ac).join('') + '</div>' : '')
-      + (final ? (any ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`) : '<p class="ld">Looking for international versions…</p>');
+      + (final ? (any ? '' : `<p class="e">No results for “${esc(q)}”. Try different words.</p>`) : '<p class="ld">Searching…</p>');
   };
+  const instant = api.localSearch(q);
+  if (instant) paint(instant, false); else r.innerHTML = '<p class="ld">Searching…</p>';
   try {
-    const x = await api.search(q, p => paint(p, false)); // songs from the main site show first, international results join when ready
-    paint(x, true);
-  } catch { if (n === tok && $('#res')) $('#res').innerHTML = '<p class="er">Couldn’t reach the music source. Check your connection and try again.</p>'; }
+    const x = await api.search(q, p => paint(p, false), ac.signal);
+    if (n === tok) paint(x, true);
+  } catch (e) {
+    if (e?.name === 'AbortError') return;
+    if (n === tok && $('#res')) $('#res').innerHTML = '<p class="er">Couldn’t reach the music source. Check your connection and try again.</p>';
+  }
 }
 const ch = () => { const c = $('#ch'); if (c) c.innerHTML = st.hist.filter(h => h.includes($('#q').value)).slice(0, 8).map(chip).join(''); };
 const topIds = () => [...new Set([...Object.entries(st.ap).sort((a, b) => b[1] - a[1]).map(([k]) => +k), ...st.fav.map(f => f.artistId).filter(Boolean)])];
 
+const warmTop = l => {
+  if (!navigator.onLine || !l || !l.length) return;
+  setTimeout(() => {
+    const first = l[0];
+    if (first && !off.has(first.id) && !api.ready(first)) api.resolve(first).catch(() => {});
+  }, 220);
+};
 /* ---------- views ---------- */
 const MOOD_CHIPS = [['all', 'All', ''], ['yours', 'Your Sound', 'sparkle'], ['romantic', 'Romantic', 'heart'], ['sad', 'Sad', 'rain'], ['rap', 'Rap', 'mic'], ['chill', 'Chill', 'moon'], ['party', 'Party', 'flame'], ['golden', 'Classics', 'disc']];
 const V = {
@@ -292,14 +327,14 @@ const V = {
     if (st.mood !== 'all') {
       const m = api.MOODS.find(x => x.key === st.mood) || api.MOODS[0];
       el.innerHTML = head + heroCard(m, 'Mood mix') + '<div id="ml"><p class="ld">Building your mix…</p></div>';
-      api.buildMix(m).then(l => { if (ok() && $('#ml')) $('#ml').innerHTML = list(l, 'mx', { label: m.title }); }).catch(() => { if (ok() && $('#ml')) $('#ml').innerHTML = '<p class="er">Couldn’t build this mix. Check your connection.</p>'; });
+      api.buildMix(m).then(l => { if (ok() && $('#ml')) { $('#ml').innerHTML = list(l, 'mx', { label: m.title }); warmTop(l); } }).catch(() => { if (ok() && $('#ml')) $('#ml').innerHTML = '<p class="er">Couldn’t build this mix. Check your connection.</p>'; });
       return;
     }
     el.innerHTML = head + '<div id="hr"><div class="hero2 sk"></div></div>' + grid + '<div id="t10"></div><div id="pa"></div><div id="fa"></div><div id="mx"></div><h2>Moods and genres</h2><div class="hs">' + api.MOODS.map(mixCard).join('') + '</div><div id="na"></div>' + (st.fav.length ? '<h2>Your favorites</h2>' + list(st.fav.slice(0, 3), 'hf', { label: 'Favorites' }) : '');
     $('#fa').innerHTML = '<h2>International artists</h2><div class="hs">' + api.FOREIGN_ARTISTS.map(avf).join('') + '</div>';
     api.mixSpecs(topIds()).then(sp => { if (!ok()) return; const first = sp[0] || api.MOODS[0]; $('#hr').innerHTML = heroCard(first, 'Made for you · refreshed today'); if (sp.length > 1) $('#mx').innerHTML = '<h2>Made for you</h2><div class="hs">' + sp.slice(1).map(mixCard).join('') + '</div>'; })
       .catch(() => { if (ok()) $('#hr').innerHTML = heroCard(api.MOODS[0], 'Mood mix'); });
-    api.home().then(h => { if (!ok()) return; const top = api.dedupe(h.songs).slice(0, 10); if (top.length) $('#t10').innerHTML = '<h2>Top 10 today</h2>' + list(top, 't10', { num: true, label: 'Top 10 today' }); if (h.albums.length) $('#na').innerHTML = '<h2>New albums</h2><div class="hs">' + h.albums.slice(0, 10).map(ac).join('') + '</div>'; })
+    api.home().then(h => { if (!ok()) return; const top = api.dedupe(h.songs).slice(0, 10); if (top.length) { $('#t10').innerHTML = '<h2>Top 10 today</h2>' + list(top, 't10', { num: true, label: 'Top 10 today' }); warmTop(top); } if (h.albums.length) $('#na').innerHTML = '<h2>New albums</h2><div class="hs">' + h.albums.slice(0, 10).map(ac).join('') + '</div>'; })
       .catch(() => { if (ok()) $('#t10').innerHTML = '<p class="er">Couldn’t load songs. Check your connection.</p>'; });
     Promise.all([api.directory(), api.tasteIds().catch(() => [])]).then(([d, T]) => {
       if (!ok() || (!d.length && !T.length)) return; const by = new Map([...d, ...T].map(a => [a.id, a]));
@@ -317,6 +352,7 @@ const V = {
       const pop = api.rankPool(a.songs.slice().sort((x, y) => y.plays - x.plays), 'pop', 10), late = a.songs.slice().sort((x, y) => y.id - x.id).filter(s => !pop.some(p => p.id === s.id)).slice(0, 5);
       el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, '', 500, 'c') || phU('artist', '', a.name, 500, 'c', a.name, a.name, a.songs.slice(0, 4).map(s => s.title).join('|'))}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs${a.albums.length ? ' · ' + a.albums.length + ' albums' : ''}</small></div></div>`
         + acts('ar') + '<h2>Popular</h2>' + list(pop, 'ap', { label: a.name }) + (late.length ? '<h2>Latest releases</h2>' + list(late, 'al2', { label: a.name }) : '') + (a.albums.length ? '<h2>Albums</h2><div class="hs">' + a.albums.map(ac).join('') + '</div>' : '') + '<h2>All songs</h2>' + list(a.songs, 'ar', { label: a.name });
+      warmTop(pop.length ? pop : a.songs);
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
   },
   async fartist(name) {
@@ -325,6 +361,7 @@ const V = {
       const a = await api.foreignArtist(name); if (k !== rtok) return;
       el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, '', 500, 'c') || phU('artist', '', a.name, 500, 'c', a.name, a.name)}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs</small></div></div>`
         + (a.songs.length ? acts('fa') + '<h2>Popular</h2>' + list(a.songs.slice(0, 10), 'fp', { label: a.name }) + (a.songs.length > 10 ? '<h2>All songs</h2>' + list(a.songs, 'fa', { label: a.name }) : (lists.fa = a.songs, '')) : '<p class="e">Couldn’t find songs for this artist on the source right now.</p>');
+      warmTop(a.songs);
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
   },
   async album(id) {
@@ -332,6 +369,7 @@ const V = {
     try {
       const a = await api.album(id); if (k !== rtok) return;
       el.innerHTML = backBar() + `<div class="hero">${pic('album', a.title, a.artist, '', 500) || phU('album', a.title, a.artist, 500, '', a.title, a.title)}<div><small>ALBUM${a.year ? ' · ' + a.year : ''}</small><h2>${esc(a.title)}</h2>${a.artistId ? `<small class="lnk" data-act="artist" data-id="${a.artistId}">${esc(a.artist)}</small>` : `<small>${esc(a.artist)}</small>`}</div></div>` + acts('al') + list(a.songs, 'al', { label: a.title });
+      warmTop(a.songs);
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this album. Check your connection.</p>'; }
   },
   async mix(s) {
@@ -340,6 +378,7 @@ const V = {
     try {
       const l = await api.buildMix(s); if (k !== rtok) return;
       el.innerHTML = backBar() + hero + acts('mx', s.kind === 'new' ? '' : `<button class="chip" data-act="remix" data-k="${esc(s.key)}">${ic('sparkle')}Refresh</button>`) + (l.length ? list(l, 'mx', { label: s.title }) : '<p class="e">Couldn’t find songs for this mix right now.</p>');
+      warmTop(l);
     } catch { if (k === rtok) el.innerHTML = backBar() + hero + '<p class="er">Couldn’t build this mix. Check your connection.</p>'; }
   },
   library() {
@@ -426,7 +465,14 @@ async function load() {
   st.recent = [t, ...st.recent.filter(x => x.id !== t.id)].slice(0, 30); S('recent', st.recent);
   if (t.artistId) { st.ap[t.artistId] = (st.ap[t.artistId] || 0) + 1; S('ap', st.ap); }
   drawP();
-  const nx = st.queue[st.idx + 1]; if (nx && !api.ready(nx) && navigator.onLine && !off.has(nx.id)) api.resolve(nx).catch(() => {}); // get the next song ready
+  const nx = st.queue[st.idx + 1];
+  if (nx && navigator.onLine && !off.has(nx.id)) {
+    const warmAudio = t2 => { const u = t2.play || t2.mp3; if (auNext && u && auNext.src !== u) auNext.src = u; };
+    if (api.ready(nx)) warmAudio(nx);
+    else api.resolve(nx).then(warmAudio).catch(() => {});
+  }
+  const nx2 = st.queue[st.idx + 2];
+  if (nx2 && !api.ready(nx2) && navigator.onLine && !off.has(nx2.id)) api.resolve(nx2).catch(() => {});
   if (st.queue.length - st.idx <= 3) extend();
 }
 
@@ -466,9 +512,10 @@ au.onerror = () => {
   if (au.currentTime < 1 && ++st.fails <= 3) { const my = lt; setTimeout(() => { if (my === lt) next(true); }, 1200); } // never started: try the next copy of the song
 };
 au.onplay = au.onpause = au.onloadedmetadata = () => drawP();
+let mprEl = null, seekEl = null, ctEl = null, dtEl = null;
 au.ontimeupdate = () => {
-  const r = $('#mpr'); if (r) r.style.strokeDashoffset = 119.38 * (1 - (au.duration ? au.currentTime / au.duration : 0));
-  const s = $('#seek'); if (s) { if (!seeking) { s.max = au.duration || 0; s.value = au.currentTime; s.style.setProperty('--p', (au.duration ? au.currentTime / au.duration * 100 : 0) + '%'); } $('#ct').textContent = fmt(au.currentTime); $('#dt').textContent = fmt(au.duration); }
+  if (mprEl) mprEl.style.strokeDashoffset = 119.38 * (1 - (au.duration ? au.currentTime / au.duration : 0));
+  if (seekEl) { if (!seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', (au.duration ? au.currentTime / au.duration * 100 : 0) + '%'); } ctEl.textContent = fmt(au.currentTime); dtEl.textContent = fmt(au.duration); }
   if (st.sleep && Date.now() >= st.sleep) sleepEnd();
   if (ms && isFinite(au.duration) && au.duration > 0) { try { ms.setPositionState({ duration: au.duration, playbackRate: au.playbackRate || 1, position: Math.min(au.currentTime, au.duration) }); } catch {} }
 };
@@ -484,8 +531,14 @@ function queueHtml() {
     + (hand ? '<div class="qlab">Next up</div>' : '') + nx
     + (before.length ? '<div class="qlab">Played earlier</div>' + before.slice(b0).map((x, i) => qRow(x, b0 + i)).join('') : '');
 }
-let seeking = false;
-document.addEventListener('pointerdown', e => { if (e.target.id === 'seek') seeking = true; });
+document.addEventListener('pointerdown', e => {
+  if (e.target.id === 'seek') { seeking = true; return; }
+  const b = e.target.closest('[data-act="play"],[data-act="qplay"],[data-act="playall"]');
+  if (!b || !navigator.onLine) return;
+  const d = b.dataset;
+  const t = d.act === 'qplay' ? st.queue[+d.i] : d.act === 'playall' ? lists[d.c]?.[0] : lists[d.c]?.[d.i];
+  if (t && !off.has(t.id) && !api.ready(t)) api.resolve(t).catch(() => {});
+}, { passive: true });
 addEventListener('pointerup', () => { seeking = false; });
 addEventListener('pointercancel', () => { seeking = false; });
 let dpr = 0;
@@ -550,20 +603,21 @@ const FULL_HTML = `<div class="fbg"><div class="fimg"></div><i class="bl b1"></i
 function crossfade(host, u) { // the new picture fades in over the old one
   if (host.__u === u) return; host.__u = u;
   if (!u) { host.querySelectorAll('img').forEach(i => i.classList.remove('in')); return; }
-  const im = new Image(); im.alt = ''; im.decoding = 'async';
+  const im = new Image(); im.referrerPolicy = 'no-referrer'; im.alt = ''; im.decoding = 'async';
   im.onload = () => {
     if (host.__u !== u) return; host.appendChild(im);
     requestAnimationFrame(() => requestAnimationFrame(() => { im.classList.add('in'); [...host.querySelectorAll('img')].filter(x => x !== im).forEach(o => { o.classList.remove('in'); setTimeout(() => o.remove(), 1400); }); }));
   };
   im.src = u;
 }
-let closeT = 0;
+let closeT = 0, fullOpenT = 0;
 function openFull() {
-  const f = $('#full'); clearTimeout(closeT); f.hidden = false; drawNow();
+  const f = $('#full'); clearTimeout(closeT); clearTimeout(fullOpenT); f.hidden = false; drawNow();
   requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add('open')));
+  fullOpenT = setTimeout(() => { if (f.classList.contains('open')) document.body.classList.add('fullopen'); }, 620);
 }
 function closeFull() {
-  const f = $('#full'); if (f.hidden) return; f.classList.remove('open'); clearTimeout(closeT);
+  const f = $('#full'); if (f.hidden) return; clearTimeout(fullOpenT); document.body.classList.remove('fullopen'); f.classList.remove('open'); clearTimeout(closeT);
   closeT = setTimeout(() => { if (!f.classList.contains('open')) f.hidden = true; }, 650);
 }
 function drawNow() {
@@ -575,22 +629,22 @@ function drawNow() {
   const cover = (!navigator.onLine && t._lc) || (api.isIt(t.cover) ? t.cover : '') || api.peekArt('artist', '', t.artist) || t._lc || '';
   const pl = ic(au.paused ? 'play' : 'pause'), w = au.duration ? au.currentTime / au.duration : 0;
   tintFor(cover, t.title);
-  if (!m.__b) { m.__b = 1; m.innerHTML = MINI_HTML; }
+  if (!m.__b) { m.__b = 1; m.innerHTML = MINI_HTML; mprEl = $('#mpr'); }
   m.querySelector('.vinyl').classList.toggle('spin', !au.paused);
-  sh(m.querySelector('.vc'), cover ? `<img src="${esc(api.sz(cover, 140))}" alt="">` : `<div class="ph" style="--p:${pcol(t.title)}">${initial(t.title)}</div>`);
+  sh(m.querySelector('.vc'), cover ? `<img src="${esc(api.sz(cover, 140))}" alt="" referrerpolicy="no-referrer">` : `<div class="ph" style="--p:${pcol(t.title)}">${initial(t.title)}</div>`);
   setTx(m.querySelector('.mt b'), t.title); setTx(m.querySelector('.mt small'), st.err || t.artist || '');
   sh(m.querySelector('.ring button'), pl);
-  const mp = $('#mpr'); if (mp) mp.style.strokeDashoffset = 119.38 * (1 - w);
+  if (mprEl) mprEl.style.strokeDashoffset = 119.38 * (1 - w);
   const F = $('#full'); if (F.hidden) return;
-  if (!F.__b) { F.__b = 1; F.innerHTML = FULL_HTML; }
+  if (!F.__b) { F.__b = 1; F.innerHTML = FULL_HTML; seekEl = $('#seek'); ctEl = $('#ct'); dtEl = $('#dt'); }
   const f = isFav(t), nx = st.queue[st.idx + 1], left = sleepLeft(), has = off.has(t.id);
   sh($('#f-top'), `<button data-act="close" class="cl" aria-label="Close">${ic('down')}</button><div><small>PLAYING FROM</small><b>${esc(st.src || 'Your queue')}</b></div><button class="cl" data-act="share" aria-label="Share">${ic('share')}</button>`);
   const ph = $('#f-ph'); ph.style.setProperty('--p', pcol(t.title)); setTx(ph, initial(t.title));
   crossfade($('#f-imgs'), cover ? api.sz(cover, 600) : ''); crossfade($('.fimg'), cover ? api.sz(cover, 200) : '');
   sh($('#f-title'), `<div><h2>${esc(t.title)}</h2><small>${t.artistId ? `<span class="lnk" data-act="artist" data-id="${t.artistId}">${esc(t.artist)}</span>` : t.fa ? `<span class="lnk" data-act="fartist" data-n="${esc(t.fa)}">${esc(t.artist)}</span>` : esc(t.artist)}</small></div><button data-act="favnow" class="${f ? 'on' : ''}" aria-label="Favorite">${ic(f ? 'heartF' : 'heart')}</button>`);
   sh($('#f-err'), st.err ? `<p class="er">${esc(st.err)}</p>` : '');
-  const s = $('#seek'); if (s && !seeking) { s.max = au.duration || 0; s.value = au.currentTime; s.style.setProperty('--p', w * 100 + '%'); }
-  setTx($('#ct'), fmt(au.currentTime)); setTx($('#dt'), fmt(au.duration));
+  if (seekEl && !seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', w * 100 + '%'); }
+  setTx(ctEl, fmt(au.currentTime)); setTx(dtEl, fmt(au.duration));
   sh($('#f-ctl'), `<button data-act="shuf" class="${st.shuf ? 'on' : ''}" aria-label="Shuffle">${ic('shuf')}</button><button data-act="prev" aria-label="Previous">${ic('prev')}</button><button class="pp" data-act="pp" aria-label="Play or pause">${pl}</button><button data-act="next" aria-label="Next">${ic('next')}</button><button data-act="rep" class="${st.rep ? 'on' : ''}" aria-label="Repeat">${ic(st.rep === 2 ? 'rep1' : 'rep')}</button>`);
   sh($('#f-chips'), `<button class="fchip${left ? ' gold' : ''}" data-act="sleep">${ic('moon')}${left ? left + ' min left' : 'Sleep timer'}</button><button class="fchip${has ? ' on' : ''}" data-act="dlnow">${ic(has ? 'dlok' : 'download')}${has ? 'Downloaded' : 'Download'}</button><button class="fchip" data-act="toqueue">${ic('list')}Queue</button>`);
   sh($('#f-up'), nx ? `<div class="upn" data-act="toqueue"><div class="th">${art(nx)}</div><div><small>Up next${nx._auto ? ' · Autoplay' : ''}</small><b>${esc(nx.title)}${nx.artist ? ' · ' + esc(nx.artist) : ''}</b></div>${nx._auto ? ic('infinity') : ''}</div>` : '');
@@ -663,7 +717,7 @@ document.addEventListener('click', e => {
 let dt;
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q), 350); }
+  if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q), 160); }
   else if (t.id === 'seek') { au.currentTime = t.value; t.style.setProperty('--p', (au.duration ? t.value / au.duration * 100 : 0) + '%'); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pln') { e.preventDefault(); $('#sheet [data-act="plcreate"]')?.click(); } });
@@ -676,4 +730,4 @@ addEventListener('bip', () => { if (st.view === 'home' && st.mood === 'all') go(
 const offReady = off.init().catch(() => {}); // the phone's saved songs load in parallel, the screen doesn't wait for them
 if (navigator.onLine) { go('home'); offReady.then(() => off.all().forEach(m => markDl(m.id))); } else offReady.finally(() => go('home'));
 // the Worker is a separate upload: tell once a day if the one on Cloudflare is older than this app needs
-if (navigator.onLine && localStorage.getItem('am_wv') !== new Date().toDateString()) setTimeout(() => api.workerVersion().then(v => { if (v !== null && v !== api.WORKER_NEEDS) { localStorage.setItem('am_wv', new Date().toDateString()); toast('Cloudflare Worker is old: upload worker-V17.js'); } }), 4000);
+if (navigator.onLine && localStorage.getItem('am_wv') !== new Date().toDateString()) setTimeout(() => api.workerVersion().then(v => { if (v !== null && v !== api.WORKER_NEEDS) { localStorage.setItem('am_wv', new Date().toDateString()); toast('Cloudflare Worker is old: upload worker-V19.js'); } }), 4000);

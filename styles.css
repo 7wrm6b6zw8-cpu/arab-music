@@ -198,12 +198,10 @@ body.playing .q.cur .eq i{animation:eq .9s infinite ease-in-out}
 .plt .mos{width:100%;height:100%;display:grid;grid-template-columns:1fr 1fr}
 .plt .ph .ic{width:20px;height:20px;color:rgba(255,255,255,.88)}
 .si>.ic:last-child{margin-left:auto}
-/* weaker phones (or reduced motion): no live blur behind the bars, no spinning disc, no blurred player background */
-
 /* ---------- base + living background ---------- */
 html{background:var(--bg)}
 body{margin:0;min-height:100vh;background:transparent;color:var(--t);font-family:'Inter','Tajawal',system-ui,sans-serif;font-size:15px;line-height:1.4}
-#aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg)}
+#aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg);contain:layout paint style;transform:translateZ(0)}
 #aurora i{position:absolute;width:120vmax;height:120vmax;border-radius:50%;will-change:transform}
 #aurora i:nth-child(1){left:-62vmax;top:-72vmax;opacity:.62;background:radial-gradient(closest-side,var(--dc1),transparent)}
 #aurora i:nth-child(2){right:-78vmax;top:12vh;opacity:.5;background:radial-gradient(closest-side,var(--dc2),transparent)}
@@ -224,7 +222,7 @@ button:active,.gc:active,.ac:active,.av:active,.mc:active,.hero2:active,.trc:act
   background:linear-gradient(140deg,rgba(255,255,255,.15),rgba(255,255,255,.07));
   border:.5px solid var(--edge);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 6px 16px rgba(0,0,0,.2)}
-header{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;padding:calc(var(--sa-t) + 10px) 16px 10px;
+header{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;padding:calc(var(--sa-t) + 10px) 16px 10px;transform:translateZ(0);
   -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);background:linear-gradient(rgba(6,4,10,.58),rgba(6,4,10,.18))}
 .hbtn{width:44px;height:44px;border-radius:50%;color:var(--t);display:flex;align-items:center;justify-content:center;padding:0}
 .mchip{flex:none;display:flex;align-items:center;gap:6px;height:38px;padding:0 15px;border-radius:19px;font-size:13px}
@@ -260,13 +258,13 @@ input[type=search]#q{width:100%;height:48px;margin:6px 0 12px;border-radius:16px
 #toast{position:fixed;left:50%;bottom:calc(168px + var(--sa-b));transform:translate(-50%,16px);background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#121212;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:500;opacity:0;pointer-events:none;transition:.3s var(--ease);z-index:90;max-width:88vw;text-align:center}
 
 /* ---------- mini player + nav (glass, tinted by the cover) ---------- */
-#mini{position:fixed;z-index:20;left:12px;right:12px;bottom:calc(86px + var(--sa-b));height:64px;border-radius:32px;display:flex;align-items:center;gap:10px;padding:0 8px 0 9px;
+#mini{position:fixed;z-index:20;left:12px;right:12px;bottom:calc(86px + var(--sa-b));height:64px;border-radius:32px;display:flex;align-items:center;gap:10px;padding:0 8px 0 9px;transform:translateZ(0);
   background:rgba(120,24,56,.5);
   background:linear-gradient(135deg,color-mix(in srgb,var(--dc1) 52%,rgba(22,16,24,.5)),color-mix(in srgb,var(--dc2) 46%,rgba(14,10,16,.55)));
   -webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);border:.5px solid rgba(255,255,255,.2);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 12px 30px rgba(0,0,0,.42),0 4px 26px -6px color-mix(in srgb,var(--dc1) 70%,transparent)}
 .vinyl{box-shadow:0 0 0 1px rgba(255,255,255,.22),0 4px 14px color-mix(in srgb,var(--dc1) 60%,transparent)}
-#nav{position:fixed;z-index:30;left:12px;right:12px;bottom:calc(12px + var(--sa-b));height:62px;border-radius:31px;
+#nav{position:fixed;z-index:30;left:12px;right:12px;bottom:calc(12px + var(--sa-b));height:62px;border-radius:31px;transform:translateZ(0);
   background:linear-gradient(140deg,rgba(255,255,255,.14),rgba(255,255,255,.05));
   -webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);border:.5px solid var(--edge);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 12px 30px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:space-around;padding:0 8px}
@@ -353,15 +351,7 @@ body.playing .float{animation-play-state:running}
   background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.03));-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
 .fc .qhead{margin-top:18px}
 
-/* ---------- weaker phones / reduced motion: solid surfaces, nothing animates by itself ---------- */
-html.lite *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-html.lite #aurora i,html.lite .fbg .bl,html.lite .fimg,html.lite .halo,html.lite .rings i,html.lite .float{animation:none!important}
-html.lite .fimg img{display:none}
-html.lite .rings{display:none}
-html.lite #mini{background:rgba(58,14,30,.96)}
-html.lite #nav,html.lite header{background:rgba(18,14,22,.96)}
-html.lite .panel{background:#1a141e}
-html.lite .hbtn,html.lite .mchip,html.lite .chip,html.lite .gc,html.lite .trc,html.lite .upn,html.lite #fq,html.lite .fchip{background:rgba(40,32,44,.9)}
+/* ---------- reduced motion preference ---------- */
 @media (prefers-reduced-motion:reduce){#aurora i,.fbg .bl,.fimg,.halo,.rings i,.float,.vinyl.spin{animation:none!important}#view.enter{animation:none}}
 
 .vinyl .vc{width:100%;height:100%}
@@ -372,8 +362,9 @@ html.lite .hbtn,html.lite .mchip,html.lite .chip,html.lite .gc,html.lite .trc,ht
 /* panels in the full player pick up a hint of the cover color */
 .fc .upn,#fq{background:linear-gradient(160deg,color-mix(in srgb,var(--dc1) 26%,rgba(255,255,255,.07)),rgba(255,255,255,.03))}
 .fchip{background:linear-gradient(140deg,color-mix(in srgb,var(--dc1) 22%,rgba(255,255,255,.1)),rgba(255,255,255,.04))}
-html.lite .fc .upn,html.lite #fq,html.lite .fchip{background:rgba(40,32,44,.9)}
 
-/* speed: decorative animations stop while the full player is closed; long lists draw only what is on screen */
+/* speed: pause hidden animations behind full player and isolate row/card layout for smooth scrolling */
 #full:not(.open) *{animation-play-state:paused!important}
+body.fullopen #aurora i{animation-play-state:paused}
+.row,.q,.ac,.av,.mc,.trc,.gc{contain:layout style}
 .row{content-visibility:auto;contain-intrinsic-size:auto 64px}
