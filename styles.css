@@ -368,3 +368,9 @@ body.playing .float{animation-play-state:running}
 body.fullopen #aurora i{animation-play-state:paused}
 .row,.q,.ac,.av,.mc,.trc,.gc{contain:layout style}
 .row{content-visibility:auto;contain-intrinsic-size:auto 64px}
+
+/* lighter on the phone, same look: blur the backdrop at quarter size, skip rows off screen, no second blur on top of it */
+.fimg img{inset:auto;left:0;top:0;width:25%;height:25%;transform:scale(4);transform-origin:0 0;filter:blur(13.5px) saturate(1.5)}
+.q{content-visibility:auto;contain-intrinsic-size:auto 60px}
+#full .fchip,#full .upn,#fq{-webkit-backdrop-filter:none;backdrop-filter:none}
+body.fullopen .vinyl.spin,body.fullopen #view .eq i{animation-play-state:paused}

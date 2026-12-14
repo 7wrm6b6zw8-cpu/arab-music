@@ -1,4 +1,4 @@
-import * as api from './bodoApi.js?v=22';
+import * as api from './bodoApi.js?v=23';
 import * as off from './offline.js?v=12';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
@@ -501,9 +501,19 @@ function upNext() {
   }
   return st.idx + 1 < n ? st.idx + 1 : st.rep ? 0 : -1;
 }
+const warmed = new WeakSet(); let warmImgs = [];
+async function warmArt(t) {
+  if (warmed.has(t) || !navigator.onLine || document.hidden) return; warmed.add(t);
+  if (!api.isIt(t.cover)) { const u = api.peekArt('song', t.title, t.artist) || await api.itArt('song', t.title, t.artist).catch(() => ''); if (u) t.cover = u; }
+  const c = api.isIt(t.cover) ? t.cover : t.artist ? api.peekArt('artist', '', t.artist) || await api.itArt('artist', '', t.artist, t.title).catch(() => '') : '';
+  if (!c) return;
+  warmImgs = [250, 600].map(n => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = api.sz(c, n); return im; });
+  palette(c, t.title).catch(() => {});
+}
 function prepare() {
   lastPrep = Date.now();
-  const t = st.queue[upNext()]; if (!t || preparing.has(t)) return;
+  const t = st.queue[upNext()]; if (!t) return; warmArt(t).catch(() => {});
+  if (preparing.has(t)) return;
   const warm = () => { const u = t.play || t.mp3; if (auNext && u && auNext.src !== u) auNext.src = u; };
   let job;
   if (off.has(t.id)) job = off.url(t.id);
@@ -565,8 +575,9 @@ au.ontimeupdate = () => {
     if (!nearEnd(2)) endedSrc = '';
     if (Date.now() - lastPrep > 10000) prepare(); // links expire and the queue can change
   }
+  if (document.hidden) { if (st.sleep && Date.now() >= st.sleep) sleepEnd(); return; } // screen off: nothing to draw
   if (mprEl) mprEl.style.strokeDashoffset = 119.38 * (1 - (au.duration ? au.currentTime / au.duration : 0));
-  if (seekEl) { if (!seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', (au.duration ? au.currentTime / au.duration * 100 : 0) + '%'); } ctEl.textContent = fmt(au.currentTime); dtEl.textContent = fmt(au.duration); }
+  if (seekEl && !$('#full').hidden) { if (!seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', (au.duration ? au.currentTime / au.duration * 100 : 0) + '%'); } setTx(ctEl, fmt(au.currentTime)); setTx(dtEl, fmt(au.duration)); }
   if (st.sleep && Date.now() >= st.sleep) sleepEnd();
   if (ms && isFinite(au.duration) && au.duration > 0) { try { ms.setPositionState({ duration: au.duration, playbackRate: au.playbackRate || 1, position: Math.min(au.currentTime, au.duration) }); } catch {} }
 };
@@ -629,15 +640,17 @@ function dominant(d) { // vivid colors count most; grey, black and white pixels 
   const h2 = far ? far.h / far.w : (h1 + 38) % 360, s2 = far ? clamp(far.s / far.w * 100, 50, 85) : s1;
   return [hsl(h1, s1, 46), hsl(h1, Math.min(72, s1), 17), hsl(h2, s2, 52), hsl(h1, clamp(s1, 55, 95), 72)];
 }
-const palMem = new Map(); let palFor = '';
+const palMem = new Map(L('pal', [])); let palFor = '', queueT = 0;
+async function palette(url, seed) {
+  const key = url || 't:' + seed; let p = palMem.get(key); if (p) return p;
+  const px = url ? await pixels(url) : null, g = grad(seed), found = px && dominant(px);
+  p = found || [g[0], g[1], '#B8863F', '#E5607F'];
+  if (found || !url) { palMem.set(key, p); if (palMem.size > 60) palMem.delete(palMem.keys().next().value); if (found) S('pal', [...palMem]); }
+  return p;
+}
 async function tintFor(url, seed) {
   const key = url || 't:' + seed; if (key === palFor) return; palFor = key;
-  let p = palMem.get(key);
-  if (!p) {
-    const px = url ? await pixels(url) : null, g = grad(seed);
-    p = (px && dominant(px)) || [g[0], g[1], '#B8863F', '#E5607F'];
-    palMem.set(key, p); if (palMem.size > 60) palMem.delete(palMem.keys().next().value);
-  }
+  const p = await palette(url, seed);
   if (key !== palFor) return;
   ['--dc1', '--dc2', '--dc3', '--dac'].forEach((k, i) => rootEl.style.setProperty(k, p[i]));
   themeMeta?.setAttribute('content', p[1]);
@@ -651,15 +664,22 @@ const FULL_HTML = `<div class="fbg"><div class="fimg"></div><i class="bl b1"></i
   + `<div class="stage"><div class="halo"></div><div class="halo h2"></div><div class="rings"><i></i><i></i><i></i></div><div class="artw"><div class="float"><div class="ph" id="f-ph"></div><div id="f-imgs"></div></div></div></div>`
   + `<div class="ftitle" id="f-title"></div><div id="f-err"></div><input id="seek" type="range" min="0" max="0" step="1" value="0" dir="ltr"><div class="tm" dir="ltr"><span id="ct">0:00</span><span id="dt">0:00</span></div>`
   + `<div class="ctl" dir="ltr" id="f-ctl"></div><div class="fchips" id="f-chips"></div><div id="f-up"></div><div id="fq"></div></div>`;
-function crossfade(host, u) { // the new picture fades in over the old one
+function crossfade(host, u, low) { // the new picture fades in over the old one
   if (host.__u === u) return; host.__u = u;
-  if (!u) { host.querySelectorAll('img').forEach(i => i.classList.remove('in')); return; }
-  const im = new Image(); im.referrerPolicy = 'no-referrer'; im.alt = ''; im.decoding = 'async';
-  im.onload = () => {
-    if (host.__u !== u) return; host.appendChild(im);
-    requestAnimationFrame(() => requestAnimationFrame(() => { im.classList.add('in'); [...host.querySelectorAll('img')].filter(x => x !== im).forEach(o => { o.classList.remove('in'); setTimeout(() => o.remove(), 1400); }); }));
+  const hideOld = () => host.querySelectorAll('img').forEach(i => i.classList.remove('in'));
+  if (!u) return hideOld();
+  let shown = false, sharp = false;
+  const show = src => {
+    const im = new Image(); im.referrerPolicy = 'no-referrer'; im.alt = ''; im.decoding = 'async';
+    im.onload = () => {
+      if (host.__u !== u || sharp) return; if (src === u) sharp = true; shown = true; host.appendChild(im);
+      requestAnimationFrame(() => requestAnimationFrame(() => { im.classList.add('in'); let o = im.previousElementSibling; while (o) { const x = o; o = o.previousElementSibling; x.classList.remove('in'); setTimeout(() => x.remove(), 1400); } }));
+    };
+    im.src = src;
   };
-  im.src = u;
+  if (low && low !== u) show(low);
+  show(u);
+  setTimeout(() => { if (host.__u === u && !shown) hideOld(); }, 350);
 }
 let closeT = 0, fullOpenT = 0;
 function openFull() {
@@ -691,7 +711,7 @@ function drawNow() {
   const f = isFav(t), nx = st.queue[st.idx + 1], left = sleepLeft(), has = off.has(t.id);
   sh($('#f-top'), `<button data-act="close" class="cl" aria-label="Close">${ic('down')}</button><div><small>PLAYING FROM</small><b>${esc(st.src || 'Your queue')}</b></div><button class="cl" data-act="share" aria-label="Share">${ic('share')}</button>`);
   const ph = $('#f-ph'); ph.style.setProperty('--p', pcol(t.title)); setTx(ph, initial(t.title));
-  crossfade($('#f-imgs'), cover ? api.sz(cover, 600) : ''); crossfade($('.fimg'), cover ? api.sz(cover, 200) : '');
+  crossfade($('#f-imgs'), cover ? api.sz(cover, 600) : '', cover ? api.sz(cover, 250) : ''); crossfade($('.fimg'), cover ? api.sz(cover, 200) : '');
   sh($('#f-title'), `<div><h2>${esc(t.title)}</h2><small>${t.artistId ? `<span class="lnk" data-act="artist" data-id="${t.artistId}">${esc(t.artist)}</span>` : t.fa ? `<span class="lnk" data-act="fartist" data-n="${esc(t.fa)}">${esc(t.artist)}</span>` : esc(t.artist)}</small></div><button data-act="favnow" class="${f ? 'on' : ''}" aria-label="Favorite">${ic(f ? 'heartF' : 'heart')}</button>`);
   sh($('#f-err'), st.err ? `<p class="er">${esc(st.err)}</p>` : '');
   if (seekEl && !seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', w * 100 + '%'); }
@@ -699,7 +719,7 @@ function drawNow() {
   sh($('#f-ctl'), `<button data-act="shuf" class="${st.shuf ? 'on' : ''}" aria-label="Shuffle">${ic('shuf')}</button><button data-act="prev" aria-label="Previous">${ic('prev')}</button><button class="pp" data-act="pp" aria-label="Play or pause">${pl}</button><button data-act="next" aria-label="Next">${ic('next')}</button><button data-act="rep" class="${st.rep ? 'on' : ''}" aria-label="Repeat">${ic(st.rep === 2 ? 'rep1' : 'rep')}</button>`);
   sh($('#f-chips'), `<button class="fchip${left ? ' gold' : ''}" data-act="sleep">${ic('moon')}${left ? left + ' min left' : 'Sleep timer'}</button><button class="fchip${has ? ' on' : ''}" data-act="dlnow">${ic(has ? 'dlok' : 'download')}${has ? 'Downloaded' : 'Download'}</button><button class="fchip" data-act="toqueue">${ic('list')}Queue</button>`);
   sh($('#f-up'), nx ? `<div class="upn" data-act="toqueue"><div class="th">${art(nx)}</div><div><small>Up next${nx._auto ? ' · Autoplay' : ''}</small><b>${esc(nx.title)}${nx.artist ? ' · ' + esc(nx.artist) : ''}</b></div>${nx._auto ? ic('infinity') : ''}</div>` : '');
-  sh($('#fq'), queueHtml(t));
+  clearTimeout(queueT); queueT = setTimeout(() => { if (!F.hidden && st.queue[st.idx]) sh($('#fq'), queueHtml()); }, 250); // the long list is drawn after the song has changed on screen
 }
 
 /* ---------- events ---------- */

@@ -333,10 +333,13 @@ export const dedupe = l => { const s = new Set(); return l.filter(t => { const k
 const hsh = s => { let x = 0; for (const c of String(s)) x = (Math.imul(31, x) + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
 const artKey = (type, title, artist, hint = '') => 'dz5' + type + hsh(norm(title) + '|' + norm(artist) + (hint ? '|h' : '')); // dz5 = fast verified HD pictures
 let noArt = false; // an old Worker without /art: stop asking
+const noPeek = new Set();
 export const peekArt = (type, title, artist = '') => { // instant answer from memory / saved copy, no network
   if (type === 'artist' && PHOTO_FIX[artist]) return PHOTO_FIX[artist];
   const k = artKey(type, title, artist), m = mem.get(k); if (m && m.v) return m.v;
-  const s = lsGet('c_' + k); if (s && s.v) { mem.set(k, s); return s.v; } return '';
+  if (noPeek.has(k)) return '';
+  const s = lsGet('c_' + k); if (s && s.v) { mem.set(k, s); return s.v; }
+  if (noPeek.size > 3000) noPeek.clear(); noPeek.add(k); return '';
 };
 export const peekArtistHint = id => {
   const s = id ? lsGet('c_ar' + id) : null;
