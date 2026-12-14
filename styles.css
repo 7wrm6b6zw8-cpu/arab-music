@@ -6,7 +6,6 @@
 @property --dc3{syntax:'<color>';inherits:true;initial-value:#B8863F}
 @property --dac{syntax:'<color>';inherits:true;initial-value:#E5607F}
 :root{--dc1:#8E1B3D;--dc2:#3A0A18;--dc3:#B8863F;--dac:#E5607F;
-  transition:--dc1 1.6s ease,--dc2 1.6s ease,--dc3 1.6s ease,--dac 1.6s ease;
   --bg:#06040a;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);--b:var(--dc1);--bl:var(--dac);--gold:#D4A85A;--t:#F7F3F5;--t2:#A9A4AF;
   --edge:rgba(255,255,255,.16);--ease:cubic-bezier(.22,1,.2,1);--sa-t:env(safe-area-inset-top,0px);--sa-b:env(safe-area-inset-bottom,0px);
   --blur:blur(16px) saturate(1.4)}
@@ -56,7 +55,7 @@ h2.g{margin-top:14px;font-size:26px;font-weight:600}
 .row.cur .eq{display:flex}
 body.playing .row.cur .eq i{animation:eq .9s infinite ease-in-out}
 .eq i:nth-child(2){animation-delay:.2s!important}.eq i:nth-child(3){animation-delay:.4s!important}
-@keyframes eq{0%,100%{height:4px}50%{height:14px}}
+@keyframes eq{0%,100%{transform:scaleY(.29)}50%{transform:scaleY(1)}}
 .row>button{width:40px;height:44px;flex:none;border:0;background:none;color:var(--t2);display:flex;align-items:center;justify-content:center;padding:0}
 .row>button.on{color:var(--bl)}
 .row>button .ic{width:22px;height:22px}
@@ -203,12 +202,12 @@ html{background:var(--bg)}
 body{margin:0;min-height:100vh;background:transparent;color:var(--t);font-family:'Inter','Tajawal',system-ui,sans-serif;font-size:15px;line-height:1.4}
 #aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg);contain:layout paint style;transform:translateZ(0)}
 #aurora i{position:absolute;width:120vmax;height:120vmax;border-radius:50%}
-#aurora i:nth-child(1){left:-62vmax;top:-72vmax;opacity:.62;background:radial-gradient(closest-side,var(--dc1),transparent)}
-#aurora i:nth-child(2){right:-78vmax;top:12vh;opacity:.5;background:radial-gradient(closest-side,var(--dc2),transparent)}
-#aurora i:nth-child(3){left:-40vmax;bottom:-84vmax;opacity:.26;background:radial-gradient(closest-side,var(--dc3),transparent)}
-@keyframes dr1{to{transform:translate3d(14vmax,10vmax,0) scale(1.08)}}
-@keyframes dr2{to{transform:translate3d(-16vmax,-8vmax,0) scale(.94)}}
-@keyframes dr3{to{transform:translate3d(18vmax,-12vmax,0) scale(1.1)}}
+#aurora i:nth-child(1){left:-62vmax;top:-72vmax;opacity:.62;}
+#aurora i:nth-child(2){right:-78vmax;top:12vh;opacity:.5;}
+#aurora i:nth-child(3){left:-40vmax;bottom:-84vmax;opacity:.26;}
+@keyframes dr1{to{transform:translate3d(14vmax,10vmax,0) scale(4.32)}}
+@keyframes dr2{to{transform:translate3d(-16vmax,-8vmax,0) scale(3.76)}}
+@keyframes dr3{to{transform:translate3d(18vmax,-12vmax,0) scale(4.4)}}
 #view.enter{animation:viewIn .34s var(--ease)}
 @keyframes viewIn{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
 img.fi{opacity:0;transition:opacity .5s ease;animation:fiShow 0s 2.5s forwards}
@@ -250,7 +249,7 @@ input[type=search]#q{width:100%;height:48px;margin:6px 0 12px;border-radius:16px
   background:linear-gradient(160deg,var(--c1),var(--c2));box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 20px rgba(0,0,0,.28)}
 .row>img,.row>.ph{width:52px;height:52px;border-radius:12px;flex:none;object-fit:cover;background:rgba(255,255,255,.08);box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .row.cur .m b{color:var(--bl)}
-.eq i{width:3px;height:6px;border-radius:2px;background:var(--bl)}
+.eq i{width:3px;height:14px;transform-origin:bottom;transform:scaleY(.43);border-radius:2px;background:var(--bl)}
 .q.cur .qm b{color:var(--bl)}
 .ac img,.ac .ph{box-shadow:0 8px 22px rgba(0,0,0,.4)}
 .av img,.av .ph{box-shadow:0 0 0 2px rgba(255,255,255,.1),0 8px 20px rgba(0,0,0,.4)}
@@ -286,18 +285,17 @@ input[type=search]#q{width:100%;height:48px;margin:6px 0 12px;border-radius:16px
 .fimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(54px) saturate(1.5);opacity:0;transition:opacity 1.2s ease}
 .fimg img.in{opacity:.6}
 @keyframes kb{to{transform:scale(1.14) translate3d(2%,-2%,0)}}
-.fbg .bl{position:absolute;width:110vmax;height:110vmax;border-radius:50%;will-change:transform;opacity:.5}
-.fbg .b1{left:-55vmax;top:-60vmax;background:radial-gradient(closest-side,var(--dc1),transparent);animation:dr1 30s ease-in-out infinite alternate}
-.fbg .b2{right:-70vmax;top:25vh;background:radial-gradient(closest-side,var(--dc3),transparent);opacity:.32;animation:dr2 36s ease-in-out infinite alternate}
-.fbg .b3{left:-30vmax;bottom:-75vmax;background:radial-gradient(closest-side,var(--dc2),transparent);opacity:.7;animation:dr3 44s ease-in-out infinite alternate}
+.fbg .bl{position:absolute;width:27.5vmax;height:27.5vmax;transform:scale(4);border-radius:50%;will-change:transform;opacity:.5}
+.fbg .b1{left:-13.75vmax;top:-18.75vmax;animation:dr1 30s ease-in-out infinite alternate}
+.fbg .b2{right:-28.75vmax;top:calc(25vh + 41.25vmax);opacity:.32;animation:dr2 36s ease-in-out infinite alternate}
+.fbg .b3{left:11.25vmax;bottom:-33.75vmax;opacity:.7;animation:dr3 44s ease-in-out infinite alternate}
 .fbg .fsh{position:absolute;inset:0;background:linear-gradient(rgba(5,3,8,.25),rgba(5,3,8,0) 30%,rgba(5,3,8,.55) 78%,#05030a 100%)}
 .fc{position:relative;z-index:1;padding:calc(var(--sa-t) + 14px) 22px calc(var(--sa-b) + 40px)}
 .stage{position:relative;width:min(76vw,320px);aspect-ratio:1;margin:30px auto 34px}
 .halo{position:absolute;inset:-24%;border-radius:50%;opacity:0;transition:opacity 1.4s ease;pointer-events:none;
-  background:conic-gradient(from 0deg,var(--dc1),var(--dc3),var(--dc2),var(--dc1));
   -webkit-mask-image:radial-gradient(closest-side,#000 46%,transparent 100%);mask-image:radial-gradient(closest-side,#000 46%,transparent 100%);
   animation:spin 28s linear infinite;animation-play-state:paused;will-change:transform}
-.halo.h2{inset:-40%;animation-duration:46s;animation-direction:reverse;background:conic-gradient(from 120deg,transparent,var(--dc3),transparent 40%,var(--dc1),transparent 80%)}
+.halo.h2{inset:-40%;animation-duration:46s;animation-direction:reverse;}
 body.playing .halo{opacity:.85;animation-play-state:running}
 body.playing .halo.h2{opacity:.5}
 .rings i{position:absolute;inset:0;border-radius:10%;border:1px solid rgba(255,255,255,.26);opacity:0;pointer-events:none;
@@ -374,3 +372,15 @@ body.fullopen #aurora i{animation-play-state:paused}
 .q{content-visibility:auto;contain-intrinsic-size:auto 60px}
 #full .fchip,#full .upn,#fq{-webkit-backdrop-filter:none;backdrop-filter:none}
 body.fullopen .vinyl.spin,body.fullopen #view .eq i{animation-play-state:paused}
+
+/* color layers: only opacity animates when the song changes */
+.fx>b{position:absolute;inset:0;border-radius:50%;transition:opacity 1.6s ease}
+.fx>b+b{opacity:0}
+#aurora i:nth-child(1)>b,.fbg .b1>b{background:radial-gradient(closest-side,var(--dc1),transparent)}
+#aurora i:nth-child(2)>b,.fbg .b3>b{background:radial-gradient(closest-side,var(--dc2),transparent)}
+#aurora i:nth-child(3)>b,.fbg .b2>b{background:radial-gradient(closest-side,var(--dc3),transparent)}
+.halo>b{background:conic-gradient(from 0deg,var(--dc1),var(--dc3),var(--dc2),var(--dc1))}
+.halo.h2>b{background:conic-gradient(from 120deg,transparent,var(--dc3),transparent 40%,var(--dc1),transparent 80%)}
+.fimg img{will-change:opacity}
+/* the full player covers everything: don't paint what is behind it */
+body.fullopen>header,body.fullopen>#view,body.fullopen>#nav,body.fullopen>#mini,body.fullopen>#aurora,body.fullopen>#dlbar{visibility:hidden}

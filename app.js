@@ -432,6 +432,12 @@ const back = () => { const p = st.stack.pop(); if (p) go(p.v, p.a, { back: 1, y:
 
 /* ---------- lock screen / media session ---------- */
 const ms = navigator.mediaSession;
+let loading = false; // the next song is being fetched: the audio element still holds the OLD one
+function setPos(duration, position) { // no known length: clear it, never keep the old song's time
+  try { ms?.setPositionState?.(duration > 0 && isFinite(duration) ? { duration, playbackRate: au.playbackRate || 1, position: Math.max(0, Math.min(position, duration)) } : undefined); } catch {}
+}
+const syncPos = () => { if (!loading && !au.src.startsWith('data:') && au.duration > 0 && isFinite(au.duration)) setPos(au.duration, au.currentTime); };
+['loadedmetadata', 'durationchange', 'playing', 'pause', 'seeked'].forEach(e => au.addEventListener(e, syncPos));
 function msMeta(t, cov) {
   if (!ms) return;
   const c = cov || (api.isIt(t.cover) ? t.cover : '') || api.peekArt('artist', '', t.artist); let src = ''; try { src = c ? new URL(c, location.href).href : ''; } catch {}
@@ -443,7 +449,7 @@ function bindMS() {
   h('seekbackward', null); h('seekforward', null);
   h('play', () => au.play().catch(() => {})); h('pause', () => au.pause());
   h('nexttrack', () => next(false)); h('previoustrack', () => prev());
-  h('seekto', d => { if (d.seekTime != null) au.currentTime = d.seekTime; });
+  h('seekto', d => { if (d.seekTime != null && !loading) au.currentTime = d.seekTime; });
 }
 bindMS();
 au.addEventListener('playing', () => { const t = st.queue[st.idx]; if (t) msMeta(t, t._lc); bindMS(); });
@@ -464,7 +470,7 @@ function upgradeCover(t) { // the playing song gets its iTunes cover (lock scree
   }).catch(() => {});
 }
 async function load() {
-  const t = st.queue[st.idx]; if (!t) return; const my = ++lt; st.err = ''; const pk = api.peekArt('song', t.title, t.artist); if (pk) t.cover = pk; msMeta(t, t._lc); drawP();
+  const t = st.queue[st.idx]; if (!t) return; const my = ++lt; st.err = ''; const pk = api.peekArt('song', t.title, t.artist); if (pk) t.cover = pk; msMeta(t, t._lc); loading = true; setPos(t.duration || au.duration, 0); drawP();
   try {
     let src = '';
     if (off.has(t.id)) { const u = off.peekURL(t.id) || await off.url(t.id); if (u) { src = u.audio; t._lc = u.cover; } }
@@ -473,8 +479,9 @@ async function load() {
       src = t.play || t.mp3;
     }
     if (my !== lt) return;
-    upgradeCover(t); msMeta(t, t._lc); au.src = src; drawP(); await au.play(); st.fails = 0;
+    upgradeCover(t); msMeta(t, t._lc); loading = false; au.src = src; drawP(); await au.play(); st.fails = 0;
   } catch (e) {
+    if (my === lt) loading = false;
     if (my !== lt || e.name === 'AbortError') return;
     if (e.name === 'NotAllowedError') { drawP(); return; } // the phone blocked auto-start: wait for Play, don't skip songs
     st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : 'Couldn’t play this song. Skipping…'; drawP();
@@ -553,14 +560,14 @@ async function next(auto) {
   }
   st.idx = i; load();
 }
-function prev() { if (!st.queue.length) return; if (au.currentTime > 3) { au.currentTime = 0; return; } st.idx = (st.idx - 1 + st.queue.length) % st.queue.length; load(); }
+function prev() { if (!st.queue.length) return; if (!loading && au.currentTime > 3) { au.currentTime = 0; return; } st.idx = (st.idx - 1 + st.queue.length) % st.queue.length; load(); }
 let endedSrc = '', retried = '';
-function songEnd() { if (!isReal() || seeking || endedSrc === au.src) return; endedSrc = au.src; next(true); }
+function songEnd() { if (loading || !isReal() || seeking || endedSrc === au.src) return; endedSrc = au.src; next(true); }
 const nearEnd = s => isFinite(au.duration) && au.duration > 0 && au.duration - au.currentTime < s;
 au.onended = songEnd;
 au.onwaiting = au.onstalled = () => { if (!au.paused && nearEnd(.7)) songEnd(); };
 au.onerror = () => {
-  if (!isReal()) return;
+  if (loading || !isReal()) return;
   if (au.currentTime >= 1 && retried !== au.src) { // the connection dropped mid-song: continue from the same second, once
     retried = au.src; const at = au.currentTime; au.load(); au.currentTime = at; au.play().catch(() => {}); return;
   }
@@ -570,6 +577,8 @@ au.onerror = () => {
 au.onplay = au.onpause = au.onloadedmetadata = () => drawP();
 let mprEl = null, seekEl = null, ctEl = null, dtEl = null, seeking = false;
 au.ontimeupdate = () => {
+  if (loading) { if (st.sleep && Date.now() >= st.sleep) sleepEnd(); return; }
+  syncPos(); // also with the screen locked
   if (isReal()) {
     if (!au.paused && nearEnd(.3)) return songEnd();
     if (!nearEnd(2)) endedSrc = '';
@@ -579,7 +588,6 @@ au.ontimeupdate = () => {
   if (mprEl) mprEl.style.strokeDashoffset = 119.38 * (1 - (au.duration ? au.currentTime / au.duration : 0));
   if (seekEl && !$('#full').hidden) { if (!seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', (au.duration ? au.currentTime / au.duration * 100 : 0) + '%'); } setTx(ctEl, fmt(au.currentTime)); setTx(dtEl, fmt(au.duration)); }
   if (st.sleep && Date.now() >= st.sleep) sleepEnd();
-  if (ms && isFinite(au.duration) && au.duration > 0) { try { ms.setPositionState({ duration: au.duration, playbackRate: au.playbackRate || 1, position: Math.min(au.currentTime, au.duration) }); } catch {} }
 };
 const qRow = (x, i) => `<div class="q${i === st.idx ? ' cur' : i < st.idx ? ' done' : ''}" data-act="qplay" data-i="${i}" data-id="${x.id}" role="button">${`<div class="qa">${art(x)}</div>`}<div class="qm"><b>${esc(x.title)}</b><small>${esc(x.artist || '')}</small></div>${i === st.idx ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : `<button class="qx" data-act="qrm" data-i="${i}" aria-label="Remove from queue">${ic('x')}</button>`}</div>`;
 function queueHtml() {
@@ -648,11 +656,20 @@ async function palette(url, seed) {
   if (found || !url) { palMem.set(key, p); if (palMem.size > 60) palMem.delete(palMem.keys().next().value); if (found) S('pal', [...palMem]); }
   return p;
 }
+let curTint = ['#8E1B3D', '#3A0A18', '#B8863F', '#E5607F'];
+const setTint = (n, p) => ['--dc1', '--dc2', '--dc3', '--dac'].forEach((k, i) => n.style.setProperty(k, p[i]));
+function fadeTint(p) {
+  document.querySelectorAll('.fx').forEach(h => {
+    const [a, b] = h.children, from = h.__b2 ? b : a, to = h.__b2 ? a : b;
+    setTint(from, curTint); setTint(to, p); from.style.opacity = 0; to.style.opacity = 1; h.__b2 = !h.__b2;
+  });
+  setTint(rootEl, p); curTint = p;
+}
 async function tintFor(url, seed) {
   const key = url || 't:' + seed; if (key === palFor) return; palFor = key;
   const p = await palette(url, seed);
   if (key !== palFor) return;
-  ['--dc1', '--dc2', '--dc3', '--dac'].forEach((k, i) => rootEl.style.setProperty(k, p[i]));
+  fadeTint(p);
   themeMeta?.setAttribute('content', p[1]);
 }
 
@@ -660,8 +677,8 @@ async function tintFor(url, seed) {
 const sh = (n, h) => { if (n && n.__h !== h) { n.__h = h; n.innerHTML = h; } };
 const setTx = (n, t) => { if (n && n.textContent !== t) n.textContent = t; };
 const MINI_HTML = `<div class="vinyl"><div class="vc"></div><i class="hole"></i></div><div class="mt" data-act="expand"><b></b><small></small></div><div class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="trk" cx="22" cy="22" r="19"/><circle id="mpr" class="prg" cx="22" cy="22" r="19"/></svg><button data-act="pp" aria-label="Play or pause"></button></div><button class="nx" data-act="next" aria-label="Next">${ic('next')}</button>`;
-const FULL_HTML = `<div class="fbg"><div class="fimg"></div><i class="bl b1"></i><i class="bl b2"></i><i class="bl b3"></i><div class="fsh"></div></div><div class="fc"><div class="ftop" id="f-top"></div>`
-  + `<div class="stage"><div class="halo"></div><div class="halo h2"></div><div class="rings"><i></i><i></i><i></i></div><div class="artw"><div class="float"><div class="ph" id="f-ph"></div><div id="f-imgs"></div></div></div></div>`
+const FULL_HTML = `<div class="fbg"><div class="fimg"></div><i class="bl fx b1"><b></b><b></b></i><i class="bl fx b2"><b></b><b></b></i><i class="bl fx b3"><b></b><b></b></i><div class="fsh"></div></div><div class="fc"><div class="ftop" id="f-top"></div>`
+  + `<div class="stage"><div class="halo fx"><b></b><b></b></div><div class="halo fx h2"><b></b><b></b></div><div class="rings"><i></i><i></i><i></i></div><div class="artw"><div class="float"><div class="ph" id="f-ph"></div><div id="f-imgs"></div></div></div></div>`
   + `<div class="ftitle" id="f-title"></div><div id="f-err"></div><input id="seek" type="range" min="0" max="0" step="1" value="0" dir="ltr"><div class="tm" dir="ltr"><span id="ct">0:00</span><span id="dt">0:00</span></div>`
   + `<div class="ctl" dir="ltr" id="f-ctl"></div><div class="fchips" id="f-chips"></div><div id="f-up"></div><div id="fq"></div></div>`;
 function crossfade(host, u, low) { // the new picture fades in over the old one
@@ -671,15 +688,27 @@ function crossfade(host, u, low) { // the new picture fades in over the old one
   let shown = false, sharp = false;
   const show = src => {
     const im = new Image(); im.referrerPolicy = 'no-referrer'; im.alt = ''; im.decoding = 'async';
-    im.onload = () => {
+    const put = () => {
       if (host.__u !== u || sharp) return; if (src === u) sharp = true; shown = true; host.appendChild(im);
       requestAnimationFrame(() => requestAnimationFrame(() => { im.classList.add('in'); let o = im.previousElementSibling; while (o) { const x = o; o = o.previousElementSibling; x.classList.remove('in'); setTimeout(() => x.remove(), 1400); } }));
     };
+    im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(put);
     im.src = src;
   };
   if (low && low !== u) show(low);
   show(u);
   setTimeout(() => { if (host.__u === u && !shown) hideOld(); }, 350);
+}
+function drawQueue() { // new list, but thumbnails already on screen are reused (no reload, no flash)
+  const box = $('#fq'), h = queueHtml(); if (box.__h === h) return; box.__h = h;
+  const old = new Map(); box.querySelectorAll('.q').forEach(r => old.set(r.dataset.id, r.firstElementChild));
+  const tp = document.createElement('template'), keep = []; tp.innerHTML = h;
+  tp.content.querySelectorAll('.q').forEach(r => {
+    const o = old.get(r.dataset.id); if (!o) return;
+    const a = o.querySelector('img'), b = r.firstElementChild.querySelector('img');
+    if (a ? !b || a.getAttribute('src') === b.getAttribute('src') : !b) { old.delete(r.dataset.id); keep.push([r.firstElementChild, o]); }
+  });
+  box.replaceChildren(tp.content); keep.forEach(([n, o]) => n.replaceWith(o));
 }
 let closeT = 0, fullOpenT = 0;
 function openFull() {
@@ -698,7 +727,7 @@ function drawNow() {
   document.querySelectorAll('.row.cur').forEach(n => n.classList.remove('cur'));
   document.querySelectorAll(`.row[data-id="${t.id}"]`).forEach(n => n.classList.add('cur'));
   const cover = (!navigator.onLine && t._lc) || (api.isIt(t.cover) ? t.cover : '') || api.peekArt('artist', '', t.artist) || t._lc || '';
-  const pl = ic(au.paused ? 'play' : 'pause'), w = au.duration ? au.currentTime / au.duration : 0;
+  const pl = ic(au.paused ? 'play' : 'pause'), at = loading ? 0 : au.currentTime, len = loading ? t.duration || 0 : au.duration || 0, w = len ? at / len : 0;
   tintFor(cover, t.title);
   if (!m.__b) { m.__b = 1; m.innerHTML = MINI_HTML; mprEl = $('#mpr'); }
   m.querySelector('.vinyl').classList.toggle('spin', !au.paused);
@@ -714,12 +743,12 @@ function drawNow() {
   crossfade($('#f-imgs'), cover ? api.sz(cover, 600) : '', cover ? api.sz(cover, 250) : ''); crossfade($('.fimg'), cover ? api.sz(cover, 200) : '');
   sh($('#f-title'), `<div><h2>${esc(t.title)}</h2><small>${t.artistId ? `<span class="lnk" data-act="artist" data-id="${t.artistId}">${esc(t.artist)}</span>` : t.fa ? `<span class="lnk" data-act="fartist" data-n="${esc(t.fa)}">${esc(t.artist)}</span>` : esc(t.artist)}</small></div><button data-act="favnow" class="${f ? 'on' : ''}" aria-label="Favorite">${ic(f ? 'heartF' : 'heart')}</button>`);
   sh($('#f-err'), st.err ? `<p class="er">${esc(st.err)}</p>` : '');
-  if (seekEl && !seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', w * 100 + '%'); }
-  setTx(ctEl, fmt(au.currentTime)); setTx(dtEl, fmt(au.duration));
+  if (seekEl && !seeking) { seekEl.max = len; seekEl.value = at; seekEl.style.setProperty('--p', w * 100 + '%'); }
+  setTx(ctEl, fmt(at)); setTx(dtEl, fmt(len));
   sh($('#f-ctl'), `<button data-act="shuf" class="${st.shuf ? 'on' : ''}" aria-label="Shuffle">${ic('shuf')}</button><button data-act="prev" aria-label="Previous">${ic('prev')}</button><button class="pp" data-act="pp" aria-label="Play or pause">${pl}</button><button data-act="next" aria-label="Next">${ic('next')}</button><button data-act="rep" class="${st.rep ? 'on' : ''}" aria-label="Repeat">${ic(st.rep === 2 ? 'rep1' : 'rep')}</button>`);
   sh($('#f-chips'), `<button class="fchip${left ? ' gold' : ''}" data-act="sleep">${ic('moon')}${left ? left + ' min left' : 'Sleep timer'}</button><button class="fchip${has ? ' on' : ''}" data-act="dlnow">${ic(has ? 'dlok' : 'download')}${has ? 'Downloaded' : 'Download'}</button><button class="fchip" data-act="toqueue">${ic('list')}Queue</button>`);
   sh($('#f-up'), nx ? `<div class="upn" data-act="toqueue"><div class="th">${art(nx)}</div><div><small>Up next${nx._auto ? ' · Autoplay' : ''}</small><b>${esc(nx.title)}${nx.artist ? ' · ' + esc(nx.artist) : ''}</b></div>${nx._auto ? ic('infinity') : ''}</div>` : '');
-  clearTimeout(queueT); queueT = setTimeout(() => { if (!F.hidden && st.queue[st.idx]) sh($('#fq'), queueHtml()); }, 250); // the long list is drawn after the song has changed on screen
+  clearTimeout(queueT); queueT = setTimeout(() => { if (!F.hidden && st.queue[st.idx]) drawQueue(); }, 250); // the long list is drawn after the song has changed on screen
 }
 
 /* ---------- events ---------- */
@@ -789,7 +818,7 @@ let dt;
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { st.q = t.value.trim(); ch(); clearTimeout(dt); dt = setTimeout(() => run(st.q).catch(() => {}), 160); }
-  else if (t.id === 'seek') { au.currentTime = t.value; t.style.setProperty('--p', (au.duration ? t.value / au.duration * 100 : 0) + '%'); }
+  else if (t.id === 'seek' && !loading) { au.currentTime = t.value; t.style.setProperty('--p', (au.duration ? t.value / au.duration * 100 : 0) + '%'); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pln') { e.preventDefault(); $('#sheet [data-act="plcreate"]')?.click(); } });
 // keep the bottom sheet above the iPhone keyboard
