@@ -59,7 +59,7 @@ function cached(key, ttl, fn) {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k) continue;
-      if (k.startsWith(CK + 'dz2')) rm.push(k);
+      if (/^am_c_dz[23]/.test(k)) rm.push(k);
       else if (k.startsWith(CK)) tot += (localStorage.getItem(k) || '').length;
     }
     for (const k of rm) localStorage.removeItem(k);
@@ -329,7 +329,7 @@ export const dedupe = l => { const s = new Set(); return l.filter(t => { const k
 /* ---------- iTunes pictures (songs, albums, artists) ----------
    The Worker's /art looks the picture up on iTunes (and falls back to Deezer). A found picture is saved for 30 days on the phone. */
 const hsh = s => { let x = 0; for (const c of String(s)) x = (Math.imul(31, x) + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
-const artKey = (type, title, artist, hint = '') => 'dz3' + type + hsh(norm(title) + '|' + norm(artist) + (hint ? '|h' : '')); // dz3 = fast verified HD pictures
+const artKey = (type, title, artist, hint = '') => 'dz4' + type + hsh(norm(title) + '|' + norm(artist) + (hint ? '|h' : '')); // dz4 = fast verified HD pictures
 let noArt = false; // an old Worker without /art: stop asking
 export const peekArt = (type, title, artist = '') => { // instant answer from memory / saved copy, no network
   if (type === 'artist' && PHOTO_FIX[artist]) return PHOTO_FIX[artist];

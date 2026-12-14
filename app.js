@@ -1,4 +1,4 @@
-import * as api from './bodoApi.js?v=19';
+import * as api from './bodoApi.js?v=20';
 import * as off from './offline.js?v=10';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
@@ -531,6 +531,7 @@ function queueHtml() {
     + (hand ? '<div class="qlab">Next up</div>' : '') + nx
     + (before.length ? '<div class="qlab">Played earlier</div>' + before.slice(b0).map((x, i) => qRow(x, b0 + i)).join('') : '');
 }
+let seeking = false;
 document.addEventListener('pointerdown', e => {
   if (e.target.id === 'seek') { seeking = true; return; }
   const b = e.target.closest('[data-act="play"],[data-act="qplay"],[data-act="playall"]');

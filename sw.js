@@ -1,9 +1,9 @@
 // BODO service worker: keeps the app itself on the phone so it opens instantly (and without internet).
 // Pages (index.html): network first, but only wait 1.5s, then use the saved copy.
 // Everything else of the app (js, css, icons): saved copy first, refreshed quietly in the background.
-const V = 'bodo-v20';
+const V = 'bodo-v21';
 const ART_CACHE = 'bodo-art';
-const SHELL = ['./', 'index.html', 'app.js?v=20', 'bodoApi.js?v=19', 'offline.js?v=10', 'styles.css?v=15', 'manifest.json', 'logo-64.png', 'icon-192.png'];
+const SHELL = ['./', 'index.html', 'app.js?v=21', 'bodoApi.js?v=20', 'offline.js?v=10', 'styles.css?v=15', 'manifest.json', 'logo-64.png', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   // cache:'reload' skips the browser's own cache, so a fresh deploy never stores old files
