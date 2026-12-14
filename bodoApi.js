@@ -713,28 +713,28 @@ export const MOODS = [
   { key: 'ramadan', title: 'Ramadan Nights', sub: 'Songs of the holy month', hue: 205, mode: 'plays', pages: ['album/444.html'] }
 ];
 
-export const mixSpecs = topIds => cached('specs_' + dayKey() + '_' + hsh(topIds.slice(0, 6).join(',')), 12 * 60 * MIN, async () => { // personal mixes, built from what you listen to + your Trackify artists
+export const mixSpecs = topIds => cached('specs_2_' + dayKey() + '_' + hsh(topIds.slice(0, 6).join(',')), 12 * 60 * MIN, async () => { // personal mixes, built from what you listen to + your Trackify artists
   const [dir, T] = await Promise.all([directory().catch(() => []), withTimeout(tasteIds().catch(() => []), 7000, [])]);
   if (!dir.length && !T.length) return [];
   const by = new Map(dir.map(a => [a.id, a])), r = rng('dm' + dayKey());
   const nameOf = id => (T.find(x => x.id === id) || by.get(id) || {}).name;
   const sub = ids => ids.map(nameOf).filter(Boolean).slice(0, 3).join(', ') + ' and more';
-  const specs = [];
-  if (T.length >= 5) specs.push({ ...MOODS[0], sub: sub(T.slice(0, 3).map(x => x.id)) });
+  const specs = [], who = ids => ids.map(nameOf).filter(Boolean).slice(0, 4);
+  if (T.length >= 5) specs.push({ ...MOODS[0], sub: sub(T.slice(0, 3).map(x => x.id)), who: who(T.slice(0, 4).map(x => x.id)) });
   // Daily Mix 1/2/3 = pop, hip hop, alternative + street. The lead artist is the one you play most, otherwise one of your top 5.
   [['pop'], ['hiphop'], ['alt', 'shaabi']].forEach(gs => {
     const G = T.filter(x => gs.includes(x.group) && x.era === 'now'); if (G.length < 3) return;
     const heard = topIds.find(id => G.some(x => x.id === id));
     const lead = heard != null ? heard : G[Math.floor(r() * Math.min(5, G.length))].id;
     const ids = [lead, ...shuffle(G.filter(x => x.id !== lead), r).slice(0, 3).map(x => x.id)];
-    specs.push({ key: 'dm' + specs.length + dayKey(), title: 'Daily Mix ' + (specs.filter(s => s.lead).length + 1), ids, lead: true, sub: sub(ids), hue: Math.floor(r() * 360) });
+    specs.push({ key: 'dm' + specs.length + dayKey(), title: 'Daily Mix ' + (specs.filter(s => s.lead).length + 1), ids, lead: true, sub: sub(ids), who: who(ids), hue: Math.floor(r() * 360) });
   });
   if (specs.filter(s => s.lead).length < 3) { // your artists could not be found right now: old behavior, random big artists
     const pop = dir.slice(0, 100), seeds = topIds.filter(id => by.has(id)).slice(0, 6);
     while (seeds.length < Math.min(3, pop.length)) { const c = pop[Math.floor(r() * pop.length)]; if (!seeds.includes(c.id)) seeds.push(c.id); }
     shuffle(seeds, r).slice(0, 3 - specs.filter(s => s.lead).length).forEach(sid => {
       const ids = [sid, ...shuffle(pop.filter(a => a.id !== sid), r).slice(0, 3).map(a => a.id)];
-      specs.push({ key: 'dm' + specs.length + dayKey(), title: 'Daily Mix ' + (specs.filter(s => s.lead).length + 1), ids, lead: true, sub: sub(ids), hue: Math.floor(r() * 360) });
+      specs.push({ key: 'dm' + specs.length + dayKey(), title: 'Daily Mix ' + (specs.filter(s => s.lead).length + 1), ids, lead: true, sub: sub(ids), who: who(ids), hue: Math.floor(r() * 360) });
     });
   }
   // Discover Weekly: artists close to your taste that you do not play yet
@@ -742,8 +742,8 @@ export const mixSpecs = topIds => cached('specs_' + dayKey() + '_' + hsh(topIds.
   const adj = (await withTimeout(Promise.all(ADJACENT.map(n => resolveArtist(n).catch(() => null))), 7000, [])).filter(x => x && x.id && !mine.has(x.id));
   const dids = shuffle(adj.map(x => x.id), rng('dw' + weekKey())).slice(0, 6);
   const dnames = ids => ids.map(id => (adj.find(x => x.id === id) || {}).name).filter(Boolean).slice(0, 3).join(', ') + ' and more';
-  if (dids.length >= 3) specs.push({ key: 'dw' + weekKey(), title: 'Discover Weekly', ids: dids, sub: dnames(dids), hue: 280 });
-  else { const w = shuffle(dir.slice(0, 100).filter(a => !topIds.includes(a.id)), rng('dw' + weekKey())).slice(0, 6).map(a => a.id); specs.push({ key: 'dw' + weekKey(), title: 'Discover Weekly', ids: w, sub: sub(w), hue: 280 }); }
+  if (dids.length >= 3) specs.push({ key: 'dw' + weekKey(), title: 'Discover Weekly', ids: dids, sub: dnames(dids), who: dids.map(id => adj.find(x => x.id === id)?.name).filter(Boolean).slice(0, 4), hue: 280 });
+  else { const w = shuffle(dir.slice(0, 100).filter(a => !topIds.includes(a.id)), rng('dw' + weekKey())).slice(0, 6).map(a => a.id); specs.push({ key: 'dw' + weekKey(), title: 'Discover Weekly', ids: w, sub: sub(w), who: who(w), hue: 280 }); }
   specs.push({ key: 'new', title: 'New Releases', kind: 'new', sub: 'Fresh songs this week', hue: 150 });
   return specs;
 });

@@ -384,3 +384,13 @@ body.fullopen .vinyl.spin,body.fullopen #view .eq i{animation-play-state:paused}
 .fimg img{will-change:opacity}
 /* the full player covers everything: don't paint what is behind it */
 body.fullopen>header,body.fullopen>#view,body.fullopen>#nav,body.fullopen>#mini,body.fullopen>#aurora,body.fullopen>#dlbar{visibility:hidden}
+
+/* mood and mix cards: pictures with the title on top */
+.mc{position:relative;overflow:hidden}
+.mcp{position:absolute;inset:0;display:grid;grid-template-columns:100%;grid-template-rows:100%}
+.mcp.n2{grid-template-columns:50% 50%}
+.mcp.n4{grid-template-columns:50% 50%;grid-template-rows:50% 50%}
+.mcp>*{width:100%;height:100%;min-width:0;min-height:0;object-fit:cover}
+.mc::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,rgba(0,0,0,.85));pointer-events:none}
+.mc>b{position:relative;z-index:1;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.bgrid .mcp>img{object-position:50% 32%}

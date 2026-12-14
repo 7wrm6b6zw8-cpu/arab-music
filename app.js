@@ -1,4 +1,4 @@
-import * as api from './bodoApi.js?v=23';
+import * as api from './bodoApi.js?v=24';
 import * as off from './offline.js?v=12';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
@@ -91,7 +91,11 @@ const art = t => {
 const av = (a, ring) => { const h = api.peekArtistHint(a.id); return `<div class="av${ring ? ' loved' : ''}" data-act="artist" data-id="${a.id}">${pic('artist', '', a.name, a.cover, 200, 'c') || `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-nm="${esc(a.name)}"${h ? ` data-uh="${esc(h)}"` : ''} data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`; };
 const avf = n => `<div class="av" data-act="fartist" data-n="${esc(n)}">${pic('artist', '', n, '', 200, 'c') || `<div class="ph c" style="--p:${pcol(n)}" data-fz="${esc(n)}" data-cls="c">${initial(n)}</div>`}<span>${esc(n)}</span></div>`;
 const ac = a => `<div class="ac" data-act="album" data-id="${a.id}">${pic('album', a.title, a.artist, a.cover, 300) || phU('album', a.title, a.artist, 300, '', a.title, a.title)}<b>${esc(a.title)}</b><small>${esc([a.year, a.artist].filter(Boolean).join(' · '))}</small></div>`;
-const mixCard = s => { mixReg.set(s.key, s); const g = grad(s.key); return `<div class="mc" data-act="mixopen" data-k="${esc(s.key)}" style="--c1:${g[0]};--c2:${g[1]}"><b>${esc(s.title)}</b><small>${esc(s.sub || '')}</small></div>`; };
+const mixCard = s => { // Made for you mixes: photos of the singers inside; moods: their own fixed artwork (mood-<key>.webp)
+  mixReg.set(s.key, s); const g = grad(s.key), w = s.who || [], who = w.length >= 4 ? w.slice(0, 4) : w.length >= 2 ? w.slice(0, 2) : w;
+  const pics = who.length ? who.map(n => pic('artist', '', n, '', 250) || phU('artist', '', n, 250, '', n, '')).join('') : `<img class="fi" src="mood-${esc(s.key)}.webp" alt="" loading="lazy" decoding="async">`;
+  return `<div class="mc" data-act="mixopen" data-k="${esc(s.key)}" style="--c1:${g[0]};--c2:${g[1]}"><div class="mcp n${who.length || 1}">${pics}</div><b>${esc(s.title)}</b></div>`;
+};
 const heroCard = (s, badge) => { mixReg.set(s.key, s); const g = grad(s.key); return `<div class="hero2" data-act="mixopen" data-k="${esc(s.key)}" style="--c1:${g[0]};--c2:${g[1]}"><span class="badge">${ic('sparkle')}${esc(badge)}</span><h2>${esc(s.title)}</h2><p>${esc(s.sub || '')}</p><div class="hact"><button class="pbtn" data-act="mixplay" data-k="${esc(s.key)}" aria-label="Play">${ic('play')}</button><button class="sbtn" data-act="mixshuf" data-k="${esc(s.key)}" aria-label="Shuffle">${ic('shuf')}</button><span class="cnt">About 40 songs</span></div></div>`; };
 const whoOf = t => t.artistId ? `<span class="lnk" data-act="artist" data-id="${t.artistId}">${esc(t.artist)}</span>` : t.fa ? `<span class="lnk" data-act="fartist" data-n="${esc(t.fa)}">${esc(t.artist)}</span>` : esc(t.artist);
 const smallOf = t => (off.has(t.id) ? `<i class="dlm">${ic('dlok')}</i>` : '') + [t.artist ? whoOf(t) : '', t.album ? esc(t.album) : ''].filter(Boolean).join(' · ');
