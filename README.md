@@ -49,12 +49,28 @@ Upload the contents of this folder to the same static host currently serving BOD
 - Full player: glow, ripples and a floating cover behind the artwork; the cover shrinks and the motion stops when paused.
 - **Deploy the Worker too**: `worker-V12.js` replaces V11.js (iTunes artist pictures + iTunes pictures allowed in `/file`, needed for color extraction and offline cover downloads).
 
-## V13
+## V16
 
-- New logo (header, home-screen icon, PWA icons). The "BODO" text next to the logo was removed; the logo is a bit bigger.
-- Removed the "Good morning / afternoon / evening" line from the home screen.
-- Artist pictures: only a real artist photo is shown. `worker-V13.js` matches the artist name strictly on Deezer (Arabic names are also matched to their Latin spelling, e.g. محمد منير = Mohamed Mounir). Sources are Deezer (artist photo) first, then iTunes (the artist's own album cover) with strict rules: the iTunes artist name must be the same name, compilations/Christmas/remix albums are skipped, and the artist with the most albums wins. When no sure match exists, the app shows a clean colored tile with the first letter.
-- The site's own default / logo picture is never used as an artist photo.
-- Old saved artist pictures on phones are dropped automatically (new cache key), nothing to clear by hand.
-- `PHOTO_FIX` in `bodoApi.js`: add `PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'` to force a picture for any artist.
-- **Deploy the Worker too**: `worker-V13.js` replaces `worker-V12.js`.
+- HD everywhere: the Worker always sends the biggest picture (Deezer 1000x1000, iTunes 1000x1000). The app shows 250px in lists and artist circles, 500px on album cards, and the full 1000px on artist/album headers, the full player, the lock screen and downloads. Songs of international artists (from the Worker's /dz) also get the 1000px cover now.
+- The Worker file is `worker-V16.js`.
+
+## V15
+
+- Song titles written in Arabic are also matched with their Latin spelling on Deezer (ليه = Leh), always together with the artist name.
+- iTunes (Egypt store, HD 1000px) is back **only as a second chance for song and album covers**, and only when the song AND the artist both match. It is never used for artist photos (iTunes has none).
+- If an artist's name finds nobody sure, his songs find him: the Worker looks for the same song titles by an artist with a matching name.
+- The Worker file is `worker-V15.js`.
+
+## V14
+
+- **One picture source: Deezer**, for artists, songs and albums (the Worker asks nothing else). Pictures are HD: 250px in lists, 500px in headers, 1000px in the player, lock screen and downloads.
+- The site's own pictures and iTunes are not used anymore, so a picture can no longer be somebody else's. A song never gets its artist's picture. If Deezer has no sure match, the app shows a clean colored tile with the first letter.
+- Artists with the same name (several "Nasser"): the artist page sends a few of their songs and the Worker keeps the artist who really has them. Without a sure answer there is no picture, never a guess.
+- Arabic names are matched with their Latin spelling (ليجي سي = Lege-Cy, محمد منير = Mohamed Mounir).
+- If Deezer is busy or slow, the answer is "try again later" and the app does not save it as "no picture".
+- Fixed: the full player could be dragged sideways leaving an empty strip on the right (the animated rings went outside the screen).
+- Fixed: thin dark line on top of the big cover.
+- Faster: fewer live blur effects, the background lights no longer animate all the time, animations stop while the player is closed, long lists draw only what is visible, Worker calls have a timeout and need one request instead of several.
+- Old saved pictures on phones are dropped automatically (new cache key).
+- `PHOTO_FIX` in `bodoApi.js` still forces a picture for any artist: `PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'`.
+- **Deploy the Worker too**: `worker-V16.js` replaces the Worker code on Cloudflare.

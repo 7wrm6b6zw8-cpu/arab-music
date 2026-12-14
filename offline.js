@@ -41,7 +41,7 @@ export async function save(t, onProgress = () => {}) {
   const audio = new Blob(chunks, { type: /audio/.test(ct) ? ct : 'audio/mpeg' });
   if (audio.size < 20000) throw new Error('bad file'); // a tiny reply is an error page, not music
   let cover = null;
-  if (t.cover) { try { const c = await fetch(`${cfg.WORKER}/file?u=${encodeURIComponent(t.cover)}`); if (c.ok) cover = await c.blob(); } catch {} }
+  if (/dzcdn\.net|mzstatic\.com/.test(t.cover || '')) { try { const c = await fetch(`${cfg.WORKER}/file?u=${encodeURIComponent(t.cover)}`); if (c.ok) cover = await c.blob(); } catch {} }
   const m = { id: t.id, title: t.title, artist: t.artist || '', artistId: t.artistId || null, album: t.album || '', duration: t.duration || 0, size: audio.size + (cover?.size || 0), ts: Date.now(), cover: !!cover };
   await write((ms, fs) => { ms.put(m); fs.put({ id: t.id, audio, cover }); });
   meta.set(t.id, m);

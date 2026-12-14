@@ -300,7 +300,7 @@ export const dedupe = l => { const s = new Set(); return l.filter(t => { const k
 /* ---------- iTunes pictures (songs, albums, artists) ----------
    The Worker's /art looks the picture up on iTunes (and falls back to Deezer). A found picture is saved for 30 days on the phone. */
 const hsh = s => { let x = 0; for (const c of String(s)) x = (Math.imul(31, x) + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
-const artKey = (type, title, artist) => (type === 'artist' ? 'it2' : 'it1') + type + hsh(norm(title) + '|' + norm(artist)); // artists: it2 = V13 photos (old saved ones were often wrong)
+const artKey = (type, title, artist, hint = '') => 'dz2' + type + hsh(norm(title) + '|' + norm(artist) + (hint ? '|h' : '')); // dz2 = verified pictures (older saved ones came from loose matching)
 let noArt = false; // an old Worker without /art: stop asking
 export const peekArt = (type, title, artist = '') => { // instant answer from memory / saved copy, no network
   if (type === 'artist' && PHOTO_FIX[artist]) return PHOTO_FIX[artist];
@@ -309,19 +309,27 @@ export const peekArt = (type, title, artist = '') => { // instant answer from me
 };
 // Put a picture by hand for any artist: PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'  (the name must be written as it shows in the app)
 export const PHOTO_FIX = {};
-export const itArt = (type, title, artist = '') => {
+export const itArt = (type, title, artist = '', hint = '') => {
   if (type === 'artist' && PHOTO_FIX[artist]) return Promise.resolve(PHOTO_FIX[artist]);
   if (noArt || !(title || artist)) return Promise.resolve('');
-  return cached(artKey(type, title, artist), 30 * DAY, async () => {
-    const r = await fetch(`${WORKER}/art?${new URLSearchParams({ type, title: title || '', artist: artist || '', ...(type === 'artist' ? { v: '13' } : {}) })}`);
+  const k = artKey(type, title, artist, hint);
+  return cached(k, 30 * DAY, async () => {
+    const r = await fetch(`${WORKER}/art?${new URLSearchParams({ type, title: title || '', artist: artist || '', v: '14', ...(hint ? { song: hint } : {}) })}`);
     if (r.status === 404) { noArt = true; return ''; }
-    if (!r.ok) throw new Error('HTTP ' + r.status); // temporary problem: do not remember it as "no picture"
-    return (await r.json()).url || '';
+    if (!r.ok) throw new Error('HTTP ' + r.status); // temporary problem (Deezer busy): do not remember it as "no picture"
+    const u = (await r.json()).url || '';
+    if (hint && u) { const k0 = artKey(type, title, artist), v = { t: Date.now(), v: u }; mem.set(k0, v); lsSet('c_' + k0, v); } // the checked photo is also the one shown everywhere else
+    return u;
   }).catch(() => '');
 };
 // iTunes pictures can be asked at any size: small ones for lists (fast), big ones for the player
-export const sz = (u, n) => u && /mzstatic\.com/.test(u) ? u.replace(/\/\d+x\d+bb\./, `/${n}x${n}bb.`) : u;
-export const isIt = u => /mzstatic\.com/.test(u || '');
+export const sz = (u, n) => { // right size for the place: 250 lists and circles, 500 album cards, 1000 (full HD) for headers, the player and the lock screen
+  if (!u) return u; const s = n <= 250 ? 250 : n <= 300 ? 500 : 1000;
+  if (/dzcdn\.net/.test(u)) return u.replace(/\/\d+x\d+-/, `/${s}x${s}-`);
+  if (/mzstatic\.com/.test(u)) return u.replace(/\/\d+x\d+bb\./, `/${s}x${s}bb.`);
+  return u;
+};
+export const isIt = u => /dzcdn\.net|mzstatic\.com/.test(u || ''); // a verified picture from the Worker (Deezer, or iTunes when the song AND the artist matched)
 
 /* ---------- pages ---------- */
 export const directory = () => cached('dir', 7 * DAY, async () => {
@@ -347,10 +355,10 @@ const loadArtist = id => cached('ar' + id, DAY, async () => {
   const d = await doc(`singer/${id}.html`);
   const name = (d.title.match(/تحميل اغاني\s*-\s*(.+?)\s*-\s*mp3/i) || [])[1] || txt(d.querySelector('h1'));
   const cover = goodCover(meta(d, 'og:image')); noteOwner(cover, id);
-  const songs = parseSongs(d, { artist: name, artistId: id, cover });
+  const songs = parseSongs(d, { artist: name, artistId: id });
   return { id, name, cover, count: +(txt(d.body).match(/عدد الأغاني:?\s*(\d+)/)?.[1] || songs.length), albums: parseAlbums(d, { artist: name }), songs: songs.map(s => [s.id, s.title, s.plays, s.duration]) };
 });
-const expand = a => a.songs.map(([id, title, plays, duration]) => ({ id, title, plays, duration, artist: a.name, artistId: a.id, album: '', cover: '', fb: a.cover, mp3: null }));
+const expand = a => a.songs.map(([id, title, plays, duration]) => ({ id, title, plays, duration, artist: a.name, artistId: a.id, album: '', cover: '', mp3: null }));
 export const artist = async id => { const a = await loadArtist(id); return { ...a, songs: expand(a) }; };
 export const artistSongs = async id => expand(await loadArtist(id));
 export const album = id => cached('al' + id, DAY, async () => {
@@ -359,7 +367,7 @@ export const album = id => cached('al' + id, DAY, async () => {
   let artist = '', artistId = null;
   for (const a of d.querySelectorAll('a[href*="/singer/"]')) if (after(h1, a)) { artist = txt(a); artistId = idOf(a.getAttribute('href'), 'singer'); break; }
   const cover = goodCover(meta(d, 'og:image')), title = m ? m[1] : txt(h1);
-  return { id, title, year: m?.[2] || '', artist, artistId, cover, songs: parseSongs(d, { artist, artistId, album: title, cover }) };
+  return { id, title, year: m?.[2] || '', artist, artistId, cover, songs: parseSongs(d, { artist, artistId, album: title }) };
 });
 export const home = () => cached('home', 30 * MIN, async () => { const d = await doc(''); return { songs: parseSongs(d), albums: parseAlbums(d) }; });
 export const newSongs = () => cached('new', 30 * MIN, async () => parseSongs(await doc('nowlastsongsnow.html')));
@@ -397,7 +405,6 @@ export async function resolve(t) { // fetch the real mp3 + cover when a song is 
   });
   if (!r.mp3) throw new Error('no audio');
   t.mp3 = r.mp3; t._r = 1;
-  if (r.cover && !isIt(t.cover)) t.cover = r.cover; // an iTunes cover found earlier is better than the site's small one
   t.album = t.album || r.album; t.artist = t.artist || r.artist; t.artistId = t.artistId || r.artistId; t.duration = t.duration || r.duration;
   return t;
 }

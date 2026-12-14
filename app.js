@@ -1,5 +1,5 @@
-import * as api from './bodoApi.js?v=13';
-import * as off from './offline.js?v=9';
+import * as api from './bodoApi.js?v=16';
+import * as off from './offline.js?v=10';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
@@ -65,14 +65,14 @@ $('#hs').innerHTML = ic('search');
 /* ---------- building blocks ---------- */
 const itAttr = (type, title, artist) => `data-ut="${type}" data-ui="${esc(title)}" data-ua="${esc(artist || '')}"`;
 // one picture: the iTunes one if we already know it, else the site's own (it is swapped for the iTunes one when it scrolls into view)
-const pic = (type, title, artist, cover, n, cls = '') => {
-  const c = api.peekArt(type, title, artist) || cover; if (!c) return '';
-  return `<img class="fi${cls ? ' ' + cls : ''}" src="${esc(api.sz(c, n))}" alt="" decoding="async" loading="lazy"${api.isIt(c) ? '' : ` ${itAttr(type, title, artist)} data-us="${n}"`}>`;
+const pic = (type, title, artist, cover, n, cls = '', hint = '') => {
+  const c = api.peekArt(type, title, artist) || (api.isIt(cover) ? cover : ''); if (!c) return ''; // ONE picture source: Deezer. No picture yet = colored tile that is filled when seen
+  return `<img class="fi${cls ? ' ' + cls : ''}" src="${esc(api.sz(c, n))}" alt="" decoding="async" loading="lazy">`;
 };
-const phU = (type, title, artist, n, cls, seed, txt) => `<div class="ph${cls ? ' ' + cls : ''}" style="--p:${pcol(seed)}" ${itAttr(type, title, artist)} data-us="${n}" data-cls="${cls}">${initial(txt)}</div>`;
+const phU = (type, title, artist, n, cls, seed, txt, hint = '') => `<div class="ph${cls ? ' ' + cls : ''}" style="--p:${pcol(seed)}" ${itAttr(type, title, artist)}${hint ? ` data-uh="${esc(hint)}"` : ''} data-us="${n}" data-cls="${cls}">${initial(txt)}</div>`;
 const art = t => {
-  const c = api.peekArt('song', t.title, t.artist) || t.cover; if (c) t.cover = c;
-  return c ? `<img class="fi" src="${esc(api.sz(c, 200))}" alt="" decoding="async" loading="lazy"${api.isIt(c) ? '' : ` ${itAttr('song', t.title, t.artist)} data-uid="${t.id}" data-us="200"`}>`
+  const c = api.peekArt('song', t.title, t.artist) || (api.isIt(t.cover) ? t.cover : ''); t.cover = c;
+  return c ? `<img class="fi" src="${esc(api.sz(c, 250))}" alt="" decoding="async" loading="lazy">`
     : `<div class="ph" style="--p:${pcol(t.title)}" data-lz="${t.id}">${initial(t.title)}</div>`;
 };
 const av = (a, ring) => `<div class="av${ring ? ' loved' : ''}" data-act="artist" data-id="${a.id}">${pic('artist', '', a.name, a.cover, 200, 'c') || `<div class="ph c" style="--p:${pcol(a.name)}" data-az="${a.id}" data-nm="${esc(a.name)}" data-cls="c">${initial(a.name)}</div>`}<span>${esc(a.name)}</span></div>`;
@@ -101,7 +101,7 @@ const tracksOf = metas => metas.map(m => ({ id: m.id, title: m.title, artist: m.
 let lzBusy = 0; const lzQ = []; // only a few covers are fetched at a time, newest (what you see now) first
 const near = n => { const r = n.getBoundingClientRect(); return r.bottom > -500 && r.top < innerHeight + 500; };
 const lzPump = () => {
-  while (lzBusy < 4 && lzQ.length) {
+  while (lzBusy < 6 && lzQ.length) {
     const [f, n] = lzQ.pop();
     if (!n.isConnected) continue;            // the row is gone: don't fetch
     if (!near(n)) { io.observe(n); continue; } // scrolled past: wait until it is seen again
@@ -114,8 +114,7 @@ async function coverFor(t) {
   if (!t.artist && t.src !== 'mp3pm') await api.resolve(t).catch(() => {});
   const u = await api.itArt('song', t.title, t.artist);
   if (u) { t.cover = u; return u; }
-  if (!t.cover && t.src !== 'mp3pm') await api.resolve(t).catch(() => {});
-  return t.cover || t.fb || '';
+  return '';
 }
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const n = e.target; io.unobserve(n);
@@ -123,18 +122,18 @@ const io = new IntersectionObserver(es => es.forEach(e => {
   const swap = u => { if (!u || !n.isConnected) return; const im = new Image(); im.alt = ''; im.decoding = 'async'; im.className = 'fi' + (D.cls ? ' ' + D.cls : ''); im.onload = () => im.classList.add('rdy'); im.src = u; n.replaceWith(im); };
   if (D.ut) { // has a picture (or a colored tile) that iTunes can improve
     if (!online || (D.uid && off.hasCover(D.uid))) return;
-    lzRun(() => api.itArt(D.ut, D.ui, D.ua).then(u => {
+    lzRun(() => api.itArt(D.ut, D.ui, D.ua, D.uh || '').then(u => {
       if (!u || !n.isConnected) return;
       if (D.uid) { const t = byId.get(D.uid); if (t) t.cover = u; }
-      const want = api.sz(u, +D.us || 200);
+      const want = api.sz(u, +D.us || 250);
       if (n.tagName === 'IMG') { const im = new Image(); im.onload = () => { if (n.isConnected) { n.src = want; delete n.dataset.ut; } }; im.src = want; } else swap(want);
     }), n);
   } else if (D.lz) {
     const t = byId.get(D.lz);
     if (t && off.hasCover(t.id)) off.coverURL(t.id).then(swap).catch(() => {}); // downloaded: cover comes from the phone, no internet
     else if (t && online) lzRun(() => coverFor(t).then(u => { swap(api.sz(u, 200)); fillWho(t); }).catch(() => {}), n);
-  } else if (D.az && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.nm || ''); if (u) return swap(api.sz(u, 200)); const c = (await api.artist(+D.az)).cover; if (c && !api.sharedPic(c)) swap(c); })().catch(() => {}), n);
-  else if (D.fz && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.fz); if (u) return swap(api.sz(u, 200)); swap((await api.foreignInfo(D.fz)).picture); })().catch(() => {}), n);
+  } else if (D.az && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.nm || ''); if (u) swap(api.sz(u, 250)); })().catch(() => {}), n);
+  else if (D.fz && online) lzRun(() => (async () => { const u = await api.itArt('artist', '', D.fz); if (u) return swap(api.sz(u, 250)); const p = (await api.foreignInfo(D.fz)).picture; if (api.isIt(p)) swap(api.sz(p, 250)); })().catch(() => {}), n);
 }), { rootMargin: '250px' });
 // the rest of a long list is added when you get near the end
 const mo = new IntersectionObserver(es => es.forEach(e => {
@@ -179,7 +178,7 @@ async function runDl() {
   dl.busy = true; dl.stop = false;
   while (dl.q.length && !dl.stop) {
     const t = dl.cur = dl.q.shift(); dl.pct = 0; drawDl();
-    try { await off.save(t, p => { dl.pct = p; drawDl(); }); dl.done++; markDl(t.id); }
+    try { if (!api.isIt(t.cover)) t.cover = await api.itArt('song', t.title, t.artist).catch(() => '') || ''; await off.save(t, p => { dl.pct = p; drawDl(); }); dl.done++; markDl(t.id); }
     catch (e) { dl.fail++; if (/quota|storage/i.test(e.name + e.message)) { toast('Your phone storage is full'); dl.q.length = 0; } }
   }
   const msg = dl.stop ? 'Downloads stopped' : dl.done ? `Downloaded ${dl.done} song${dl.done > 1 ? 's' : ''}${dl.fail ? ' (' + dl.fail + ' failed)' : ''}. Ready offline.` : 'Download failed. Check your connection and try again.';
@@ -202,7 +201,7 @@ function openSheet(t, c, i) {
 }
 const closeSheet = () => { const s = $('#sheet'); s.classList.remove('open'); setTimeout(() => { if (!s.classList.contains('open')) s.hidden = true; }, 230); };
 const plCover = n => { // playlist cover: 2x2 mosaic of its songs' covers, one cover, or a colored tile
-  const cs = (st.pl[n] || []).map(x => x.cover).filter(Boolean);
+  const cs = (st.pl[n] || []).map(x => api.peekArt('song', x.title, x.artist) || (api.isIt(x.cover) ? x.cover : '')).filter(Boolean);
   if (cs.length >= 4) return `<div class="mos">${cs.slice(0, 4).map(c => `<img src="${esc(api.sz(c, 200))}" alt="">`).join('')}</div>`;
   if (cs.length) return `<img src="${esc(api.sz(cs[0], 200))}" alt="">`;
   return `<div class="ph" style="--p:${pcol(n)}">${ic('list')}</div>`;
@@ -314,7 +313,7 @@ const V = {
     try {
       const a = await api.artist(id); if (k !== rtok) return;
       const pop = api.rankPool(a.songs.slice().sort((x, y) => y.plays - x.plays), 'pop', 10), late = a.songs.slice().sort((x, y) => y.id - x.id).filter(s => !pop.some(p => p.id === s.id)).slice(0, 5);
-      el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, (api.sharedPic(a.cover) ? '' : a.cover), 300, 'c') || phU('artist', '', a.name, 300, 'c', a.name, a.name)}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs${a.albums.length ? ' · ' + a.albums.length + ' albums' : ''}</small></div></div>`
+      el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, '', 500, 'c') || phU('artist', '', a.name, 500, 'c', a.name, a.name, a.songs.slice(0, 4).map(s => s.title).join('|'))}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs${a.albums.length ? ' · ' + a.albums.length + ' albums' : ''}</small></div></div>`
         + acts('ar') + '<h2>Popular</h2>' + list(pop, 'ap', { label: a.name }) + (late.length ? '<h2>Latest releases</h2>' + list(late, 'al2', { label: a.name }) : '') + (a.albums.length ? '<h2>Albums</h2><div class="hs">' + a.albums.map(ac).join('') + '</div>' : '') + '<h2>All songs</h2>' + list(a.songs, 'ar', { label: a.name });
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
   },
@@ -322,7 +321,7 @@ const V = {
     el.innerHTML = backBar() + '<p class="ld">Loading…</p>'; const k = rtok;
     try {
       const a = await api.foreignArtist(name); if (k !== rtok) return;
-      el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, a.cover, 300, 'c') || phU('artist', '', a.name, 300, 'c', a.name, a.name)}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs</small></div></div>`
+      el.innerHTML = backBar() + `<div class="hero">${pic('artist', '', a.name, '', 500, 'c') || phU('artist', '', a.name, 500, 'c', a.name, a.name)}<div><small>ARTIST</small><h2>${esc(a.name)}</h2><small>${a.songs.length} songs</small></div></div>`
         + (a.songs.length ? acts('fa') + '<h2>Popular</h2>' + list(a.songs.slice(0, 10), 'fp', { label: a.name }) + (a.songs.length > 10 ? '<h2>All songs</h2>' + list(a.songs, 'fa', { label: a.name }) : (lists.fa = a.songs, '')) : '<p class="e">Couldn’t find songs for this artist on the source right now.</p>');
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this artist. Check your connection.</p>'; }
   },
@@ -330,7 +329,7 @@ const V = {
     el.innerHTML = backBar() + '<p class="ld">Loading…</p>'; const k = rtok;
     try {
       const a = await api.album(id); if (k !== rtok) return;
-      el.innerHTML = backBar() + `<div class="hero">${pic('album', a.title, a.artist, a.cover, 300) || phU('album', a.title, a.artist, 300, '', a.title, a.title)}<div><small>ALBUM${a.year ? ' · ' + a.year : ''}</small><h2>${esc(a.title)}</h2>${a.artistId ? `<small class="lnk" data-act="artist" data-id="${a.artistId}">${esc(a.artist)}</small>` : `<small>${esc(a.artist)}</small>`}</div></div>` + acts('al') + list(a.songs, 'al', { label: a.title });
+      el.innerHTML = backBar() + `<div class="hero">${pic('album', a.title, a.artist, '', 500) || phU('album', a.title, a.artist, 500, '', a.title, a.title)}<div><small>ALBUM${a.year ? ' · ' + a.year : ''}</small><h2>${esc(a.title)}</h2>${a.artistId ? `<small class="lnk" data-act="artist" data-id="${a.artistId}">${esc(a.artist)}</small>` : `<small>${esc(a.artist)}</small>`}</div></div>` + acts('al') + list(a.songs, 'al', { label: a.title });
     } catch { if (k === rtok) el.innerHTML = backBar() + '<p class="er">Couldn’t load this album. Check your connection.</p>'; }
   },
   async mix(s) {
@@ -375,7 +374,7 @@ const back = () => { const p = st.stack.pop(); if (p) go(p.v, p.a, { back: 1, y:
 const ms = navigator.mediaSession;
 function msMeta(t, cov) {
   if (!ms) return;
-  const c = cov || t.cover; let src = ''; try { src = c ? new URL(c, location.href).href : ''; } catch {}
+  const c = cov || (api.isIt(t.cover) ? t.cover : ''); let src = ''; try { src = c ? new URL(c, location.href).href : ''; } catch {}
   try { ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || 'BODO', artwork: src ? [{ src, sizes: '512x512' }] : [] }); } catch {}
 }
 function bindMS() {
@@ -568,7 +567,7 @@ function drawNow() {
   document.body.classList.toggle('playing', !au.paused);
   document.querySelectorAll('.row.cur').forEach(n => n.classList.remove('cur'));
   document.querySelectorAll(`.row[data-id="${t.id}"]`).forEach(n => n.classList.add('cur'));
-  const cover = (!navigator.onLine && t._lc) || t.cover || t._lc || '';
+  const cover = (!navigator.onLine && t._lc) || (api.isIt(t.cover) ? t.cover : '') || t._lc || '';
   const pl = ic(au.paused ? 'play' : 'pause'), w = au.duration ? au.currentTime / au.duration : 0;
   tintFor(cover, t.title);
   if (!m.__b) { m.__b = 1; m.innerHTML = MINI_HTML; }
