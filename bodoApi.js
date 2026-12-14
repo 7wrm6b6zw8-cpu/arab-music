@@ -38,10 +38,12 @@ if (typeof addEventListener === 'function') addEventListener('pagehide', flushLs
 // songs, artists and pages that are fine to show slightly old while a fresh copy loads in the background
 const swrFor = k => /^(home|new|albums|ar\d|al\d|pg|taste|specs)/.test(k) ? 7 * DAY : k === 'dir' ? 30 * DAY : 0;
 function cached(key, ttl, fn) {
-  const m = mem.get(key); if (m && Date.now() - m.t < ttl) return Promise.resolve(m.v);
-  const s = lsGet('c_' + key); if (s && s.v != null && Date.now() - s.t < ttl) { mem.set(key, s); return Promise.resolve(s.v); }
-  const stale = m && (!s || m.t > s.t) ? m : s; // an old copy is still better than nothing when there is no internet
-  const swr = swrFor(key), showStale = swr && stale && stale.v != null && Date.now() - stale.t < swr;
+  const wantArr = /^(dir|taste2|new|albums|specs_)/.test(key);
+  const okVal = v => v != null && (!wantArr || Array.isArray(v));
+  const m = mem.get(key); if (m && okVal(m.v) && Date.now() - m.t < ttl) return Promise.resolve(m.v);
+  const s = lsGet('c_' + key); if (s && okVal(s.v) && Date.now() - s.t < ttl) { mem.set(key, s); return Promise.resolve(s.v); }
+  const stale = m && okVal(m.v) && (!s || !okVal(s.v) || m.t > s.t) ? m : (s && okVal(s.v) ? s : null); // an old copy is still better than nothing when there is no internet
+  const swr = swrFor(key), showStale = swr && stale && okVal(stale.v) && Date.now() - stale.t < swr;
   if (fly.has(key)) return showStale ? Promise.resolve(stale.v) : fly.get(key);
   const p = (async () => {
     try { const v = await fn(); const e = { t: Date.now(), v }; mem.set(key, e); if (v && (!Array.isArray(v) || v.length)) lsSet('c_' + key, e); return v; }
@@ -59,7 +61,7 @@ function cached(key, ttl, fn) {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k) continue;
-      if (/^am_c_dz[23]/.test(k)) rm.push(k);
+      if (/^am_c_dz[234]/.test(k)) rm.push(k);
       else if (k.startsWith(CK)) tot += (localStorage.getItem(k) || '').length;
     }
     for (const k of rm) localStorage.removeItem(k);
@@ -115,10 +117,10 @@ function parseAlbums(d, ctx = {}) {
   for (const a of d.querySelectorAll('a[href]')) {
     const id = idOf(a.getAttribute('href'), 'album'); if (!id || seen.has(id)) continue;
     const img = a.querySelector('img'), t = txt(a);
-    if (!img && !/ألبوم/.test(t)) continue;
+    if (!img && !/[أا]لبوم/.test(t)) continue;
     seen.add(id);
-    const m = t.match(/^(?:ألبوم\s+)?(.+?)\s+((?:19|20)\d\d)\s*(.*)$/);
-    out.push({ id, title: (m ? m[1] : t).split(' ألبوم ')[0].trim(), year: m ? m[2] : '', artist: (m && m[3]) || ctx.artist || '', cover: goodCover(img?.getAttribute('data-src') || img?.getAttribute('src') || '') });
+    const m = t.match(/^(?:[أا]لبوم\s+)?(.+?)\s+((?:19|20)\d\d)\s*(.*)$/);
+    out.push({ id, title: (m ? m[1] : t).split(/\s+[أا]لبوم\s+/)[0].trim(), year: m ? m[2] : '', artist: (m && m[3]) || ctx.artist || '', cover: goodCover(img?.getAttribute('data-src') || img?.getAttribute('src') || '') });
   }
   return out;
 }
@@ -329,7 +331,7 @@ export const dedupe = l => { const s = new Set(); return l.filter(t => { const k
 /* ---------- iTunes pictures (songs, albums, artists) ----------
    The Worker's /art looks the picture up on iTunes (and falls back to Deezer). A found picture is saved for 30 days on the phone. */
 const hsh = s => { let x = 0; for (const c of String(s)) x = (Math.imul(31, x) + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
-const artKey = (type, title, artist, hint = '') => 'dz4' + type + hsh(norm(title) + '|' + norm(artist) + (hint ? '|h' : '')); // dz4 = fast verified HD pictures
+const artKey = (type, title, artist, hint = '') => 'dz5' + type + hsh(norm(title) + '|' + norm(artist) + (hint ? '|h' : '')); // dz5 = fast verified HD pictures
 let noArt = false; // an old Worker without /art: stop asking
 export const peekArt = (type, title, artist = '') => { // instant answer from memory / saved copy, no network
   if (type === 'artist' && PHOTO_FIX[artist]) return PHOTO_FIX[artist];
@@ -338,11 +340,12 @@ export const peekArt = (type, title, artist = '') => { // instant answer from me
 };
 export const peekArtistHint = id => {
   const s = id ? lsGet('c_ar' + id) : null;
-  return s?.v?.songs?.slice(0, 4).map(x => x[1]).filter(Boolean).join('|') || '';
+  const songs = Array.isArray(s?.v?.songs) ? s.v.songs : [];
+  return songs.slice(0, 4).map(x => Array.isArray(x) ? x[1] : x?.title).filter(Boolean).join('|') || '';
 };
 // Put a picture by hand for any artist: PHOTO_FIX['اسم الفنان'] = 'https://.../photo.jpg'  (the name must be written as it shows in the app)
 export const PHOTO_FIX = {};
-export const WORKER_NEEDS = '19';
+export const WORKER_NEEDS = '20';
 export const workerVersion = () => fetch(`${WORKER}/art?ping=1`, { cache: 'no-store' }).then(r => r.json()).then(j => j.v || '').catch(() => null); // '' = an old Worker, null = no answer
 export const itArt = (type, title, artist = '', hint = '') => {
   if (type === 'artist' && PHOTO_FIX[artist]) return Promise.resolve(PHOTO_FIX[artist]);
@@ -351,7 +354,7 @@ export const itArt = (type, title, artist = '', hint = '') => {
   if (m && !m.v && Date.now() - m.t > 2 * MIN) mem.delete(k); // never hold an empty miss longer than 2 minutes
   return cached(k, 30 * DAY, async () => {
     const opt = AbortSignal?.timeout ? { signal: AbortSignal.timeout(7000) } : {};
-    const r = await fetch(`${WORKER}/art?${new URLSearchParams({ type, title: title || '', artist: artist || '', v: '19', ...(hint ? { song: hint } : {}) })}`, opt);
+    const r = await fetch(`${WORKER}/art?${new URLSearchParams({ type, title: title || '', artist: artist || '', v: '20', ...(hint ? { song: hint } : {}) })}`, opt);
     if (r.status === 404) { noArt = true; return ''; }
     if (!r.ok) throw new Error('HTTP ' + r.status); // temporary problem (Deezer busy): do not remember it as "no picture"
     const u = (await r.json()).url || '';
@@ -371,7 +374,7 @@ export const isIt = u => /dzcdn\.net|mzstatic\.com/.test(u || ''); // a verified
 /* ---------- pages ---------- */
 export const directory = () => cached('dir', 7 * DAY, async () => {
   const ej = await edgeJson('dirjson');
-  if (ej && Array.isArray(ej.data) && ej.data.length) return ej.data.map(([id, name]) => ({ id, name }));
+  if (ej && Array.isArray(ej.data) && ej.data.length) return ej.data.filter(Array.isArray).map(([id, name]) => ({ id, name }));
   const res = await Promise.all([1, 2, 3, 11, 12, 13].map(n => doc(`cat/${n}.html`).then(d => {
     const o = [];
     for (const a of d.querySelectorAll('a[href*="/singer/"]')) { const t = txt(a); if (!/^اغاني\s/.test(t)) continue; const id = idOf(a.getAttribute('href'), 'singer'); if (id) o.push([id, t.replace(/^اغاني\s+/, '')]); }
@@ -380,7 +383,7 @@ export const directory = () => cached('dir', 7 * DAY, async () => {
   const seen = new Set(), out = [];
   for (const o of res) for (const [id, name] of o) if (!seen.has(id)) { seen.add(id); out.push({ id, name }); }
   return out;
-});
+}).then(d => Array.isArray(d) ? d : []);
 // The site gives the same default picture (its logo or a grey person) to artists without a photo.
 // If one picture shows up for two or more different artists, it is that default: we never show it as an artist photo.
 const picOwners = (() => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem('am_picown') || '{}'))); } catch { return new Map(); } })();
@@ -400,14 +403,16 @@ const loadArtist = id => cached('ar' + id, DAY, async () => {
   const songs = parseSongs(d, { artist: name, artistId: id });
   return { id, name, cover, count: +(txt(d.body).match(/عدد الأغاني:?\s*(\d+)/)?.[1] || songs.length), albums: parseAlbums(d, { artist: name }), songs: songs.map(s => [s.id, s.title, s.plays, s.duration]) };
 });
-const expand = a => a.songs.map(([id, title, plays, duration]) => ({ id, title, plays, duration, artist: a.name, artistId: a.id, album: '', cover: '', mp3: null }));
-export const artist = async id => { const a = await loadArtist(id); return { ...a, songs: expand(a) }; };
+const expand = a => (Array.isArray(a?.songs) ? a.songs : []).map(x => Array.isArray(x)
+  ? ({ id: x[0], title: x[1], plays: x[2], duration: x[3], artist: a.name, artistId: a.id, album: '', cover: '', mp3: null })
+  : ({ ...x, artist: x?.artist || a.name, artistId: x?.artistId || a.id, album: x?.album || '', cover: x?.cover || '', mp3: null }));
+export const artist = async id => { const a = await loadArtist(id); return { ...a, albums: Array.isArray(a?.albums) ? a.albums : [], songs: expand(a) }; };
 export const artistSongs = async id => expand(await loadArtist(id));
 export const album = id => cached('al' + id, DAY, async () => {
   const ej = await edgeJson('albumjson?id=' + id);
   if (ej && ej.id) return ej;
   const d = await doc(`album/${id}.html`), h1 = d.querySelector('h1');
-  const m = txt(h1).replace(/^البوم\s+/, '').match(/^(.*?)\s*((?:19|20)\d\d)?$/);
+  const m = txt(h1).replace(/^[أا]لبوم\s+/, '').match(/^(.*?)\s*((?:19|20)\d\d)?$/);
   let artist = '', artistId = null;
   for (const a of d.querySelectorAll('a[href*="/singer/"]')) if (after(h1, a)) { artist = txt(a); artistId = idOf(a.getAttribute('href'), 'singer'); break; }
   const cover = goodCover(meta(d, 'og:image')), title = m ? m[1] : txt(h1);
@@ -415,13 +420,13 @@ export const album = id => cached('al' + id, DAY, async () => {
 });
 const pageSongsFast = async (path, signal) => {
   const ej = await edgeJson('pagejson?p=' + encodeURIComponent(path), signal);
-  if (ej && Array.isArray(ej.songs)) return ej;
+  if (ej && Array.isArray(ej.songs)) return { songs: ej.songs, albums: Array.isArray(ej.albums) ? ej.albums : [] };
   const d = await doc(path, signal);
   return { songs: parseSongs(d), albums: parseAlbums(d) };
 };
 export const home = () => cached('home', 30 * MIN, async () => {
   const ej = await edgeJson('homejson');
-  if (ej && Array.isArray(ej.songs)) return ej;
+  if (ej && Array.isArray(ej.songs)) return { songs: ej.songs, albums: Array.isArray(ej.albums) ? ej.albums : [] };
   const d = await doc(''); return { songs: parseSongs(d), albums: parseAlbums(d) };
 });
 export const newSongs = () => cached('new', 30 * MIN, async () => (await pageSongsFast('nowlastsongsnow.html')).songs);
@@ -485,37 +490,39 @@ export async function search(q, onPartial, signal) {
   const hit = sm.get(key); if (hit && Date.now() - hit.t < 10 * MIN) return hit.v;
   const n = key, toks = n.split(' ').filter(Boolean), qs = skel(raw);
   const foreignP = foreignSearch(raw).catch(() => ({ list: [], best: null, alts: [] }));
-  const [dir, ...lists] = await Promise.all([
+  const [dirRaw, ...lists] = await Promise.all([
     directory().catch(() => []),
-    ...variants(raw).map(v => pageSongsFast('search.php?q=' + encodeURIComponent(v), signal).then(x => x.songs || []).catch(() => [])),
+    ...variants(raw).map(v => pageSongsFast('search.php?q=' + encodeURIComponent(v), signal).then(x => Array.isArray(x?.songs) ? x.songs : []).catch(() => [])),
   ]);
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  const artists = dir.map(a => ({ ...a, s: scoreArtist(a, n, toks, qs) })).filter(a => a.s > 0).sort((a, b) => b.s - a.s).slice(0, 10);
-  let found = lists.flat();
+  const dir = Array.isArray(dirRaw) ? dirRaw : [];
+  const artists = dir.filter(a => a && a.name).map(a => ({ ...a, s: scoreArtist(a, n, toks, qs) })).filter(a => a.s > 0).sort((a, b) => b.s - a.s).slice(0, 10);
+  let found = lists.flat().filter(Boolean);
   if (!found.length && toks.length > 1) { // fall back to single words
     const words = [...new Set(toks)].filter(w => w.length >= 3).sort((a, b) => b.length - a.length).slice(0, 2);
-    found = (await Promise.all(words.map(w => pageSongsFast('search.php?q=' + encodeURIComponent(w), signal).then(x => x.songs || []).catch(() => [])))).flat();
+    found = (await Promise.all(words.map(w => pageSongsFast('search.php?q=' + encodeURIComponent(w), signal).then(x => Array.isArray(x?.songs) ? x.songs : []).catch(() => [])))).flat().filter(Boolean);
   }
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  const sc = s => { const t = norm(s.title + ' ' + s.artist); return toks.filter(k => t.includes(k)).length / (toks.length || 1); };
+  const sc = s => { const t = norm((s.title || '') + ' ' + (s.artist || '')); return toks.filter(k => t.includes(k)).length / (toks.length || 1); };
   found.sort((a, b) => sc(b) - sc(a));
   let top = artists[0] && artists[0].s >= 55 ? artists[0] : null, albums = [], popular = [], latest = [];
   if (top) {
     try {
       const a = await loadArtist(top.id), all = expand(a);
-      top = { ...top, cover: a.cover, count: a.count }; albums = a.albums;
+      top = { ...top, cover: a.cover || '', count: a.count || all.length }; albums = Array.isArray(a.albums) ? a.albums : [];
       popular = rankPool(dedupe(all.slice().sort((x, y) => y.plays - x.plays)), 'pop', 10);
       latest = dedupe(all.slice().sort((x, y) => y.id - x.id)).filter(t => !popular.some(p => p.id === t.id)).slice(0, 5);
-    } catch { top = null; }
+    } catch { top = null; albums = []; popular = []; latest = []; }
   }
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const seen = new Set([...popular, ...latest].map(t => t.id)), songs = [];
-  found.forEach(t => { if (!seen.has(t.id)) { seen.add(t.id); songs.push(t); } });
+  found.forEach(t => { if (t && !seen.has(t.id)) { seen.add(t.id); songs.push(t); } });
   const base = { artists, songs: songs.slice(0, 40), albums, topArtist: top, popular, latest, fa: matchForeignArtists(raw) };
   if (onPartial && /[a-z]/i.test(raw) && !/[\u0600-\u06FF]/.test(raw)) { try { onPartial({ ...base, foreign: [], best: null, alts: [] }); } catch {} } // show the main-site results while the international search is still running
   const fr = await foreignP;
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  const v = { ...base, foreign: fr.list.filter(t => t !== fr.best), best: fr.best, alts: fr.alts };
+  const frList = Array.isArray(fr?.list) ? fr.list : [];
+  const v = { ...base, foreign: frList.filter(t => t !== fr?.best), best: fr?.best || null, alts: Array.isArray(fr?.alts) ? fr.alts : [] };
   sm.set(key, { t: Date.now(), v });
   return v;
 }

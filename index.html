@@ -14,8 +14,8 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="preconnect" href="https://lingering-butterfly-5d60.7wrm6b6zw8.workers.dev" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="modulepreload" href="bodoApi.js?v=20"><link rel="modulepreload" href="offline.js?v=10">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="modulepreload" href="bodoApi.js?v=21"><link rel="modulepreload" href="offline.js?v=11">
+<link rel="stylesheet" href="styles.css?v=16">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap"></noscript>
 </head>
@@ -37,17 +37,30 @@ addEventListener('appinstalled', function () { window.__bip = null; });
 (function () {
   var box = function (m) {
     var d = document.getElementById('boot');
-    if (!d) { d = document.createElement('div'); d.id = 'boot'; d.style.cssText = 'position:fixed;left:12px;right:12px;top:80px;z-index:999;background:#2b0a15;border:1px solid #8E1B3D;color:#fff;padding:12px;border-radius:12px;font:13px/1.4 system-ui;word-break:break-word'; document.body.appendChild(d); }
+    if (!d) {
+      d = document.createElement('div'); d.id = 'boot';
+      d.style.cssText = 'position:fixed;left:12px;right:12px;top:80px;z-index:999;background:#2b0a15;border:1px solid #8E1B3D;color:#fff;padding:12px 34px 12px 12px;border-radius:12px;font:13px/1.4 system-ui;word-break:break-word';
+      document.body.appendChild(d);
+    }
     d.textContent = m;
+    var x = document.createElement('button');
+    x.textContent = '×'; x.setAttribute('aria-label', 'Close');
+    x.style.cssText = 'position:absolute;top:6px;right:8px;background:none;border:0;color:#fff;font:18px/1 system-ui;padding:4px;cursor:pointer';
+    x.onclick = function () { d.remove(); };
+    d.appendChild(x);
   };
   addEventListener('error', function (e) {
     if (e.target && e.target !== window && e.target.tagName !== 'SCRIPT') return;
     box('Error: ' + (e.message || 'a file failed to load') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
   }, true);
-  addEventListener('unhandledrejection', function (e) { box('Error: ' + ((e.reason && e.reason.message) || e.reason)); });
+  addEventListener('unhandledrejection', function (e) {
+    var r = e.reason, loc = '';
+    if (r && r.stack) { var m = String(r.stack).match(/([^\s\/(]+\.js[^\s)]*)/); if (m) loc = ' (' + m[1] + ')'; }
+    box('Error: ' + ((r && r.message) || r) + loc);
+  });
   setTimeout(function () { var v = document.getElementById('view'); if (v && !v.children.length) box('The app did not start. Close Safari completely and open the site again.'); }, 4000);
 })();
 </script>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>
