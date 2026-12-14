@@ -728,7 +728,7 @@ export const mixSpecs = topIds => cached('specs_' + dayKey() + '_' + hsh(topIds.
   });
   if (specs.filter(s => s.lead).length < 3) { // your artists could not be found right now: old behavior, random big artists
     const pop = dir.slice(0, 100), seeds = topIds.filter(id => by.has(id)).slice(0, 6);
-    while (seeds.length < 3 && pop.length) { const c = pop[Math.floor(r() * pop.length)]; if (!seeds.includes(c.id)) seeds.push(c.id); }
+    while (seeds.length < Math.min(3, pop.length)) { const c = pop[Math.floor(r() * pop.length)]; if (!seeds.includes(c.id)) seeds.push(c.id); }
     shuffle(seeds, r).slice(0, 3 - specs.filter(s => s.lead).length).forEach(sid => {
       const ids = [sid, ...shuffle(pop.filter(a => a.id !== sid), r).slice(0, 3).map(a => a.id)];
       specs.push({ key: 'dm' + specs.length + dayKey(), title: 'Daily Mix ' + (specs.filter(s => s.lead).length + 1), ids, lead: true, sub: sub(ids), hue: Math.floor(r() * 360) });

@@ -1,5 +1,5 @@
-import * as api from './bodoApi.js?v=21';
-import * as off from './offline.js?v=11';
+import * as api from './bodoApi.js?v=22';
+import * as off from './offline.js?v=12';
 const $ = s => document.querySelector(s), el = $('#view');
 if (api.BUILD !== 10 || typeof api.resolve !== 'function') { el.innerHTML = '<p class="er">The file bodoApi.js on the site is an old version. Upload the newest bodoApi.js to GitHub, wait a minute, then open the site again.</p>'; throw new Error('old bodoApi.js'); }
 off.config({ WORKER: api.WORKER, resolve: api.resolve });
@@ -269,13 +269,13 @@ function sleepEnd() { if (!st.sleep) return; st.sleep = 0; st.sleepMin = 0; au.p
 setInterval(() => { if (st.sleep && Date.now() >= st.sleep) sleepEnd(); else if (st.sleep && !$('#full').hidden) drawP(); }, 30000);
 
 /* ---------- search ---------- */
-let tok = 0, searchAc = null;
+let tok = 0, searchCtl = null;
 async function run(q) {
   const r = $('#res'), n = ++tok; if (!r) return;
-  if (searchAc) { searchAc.abort(); searchAc = null; }
+  if (searchCtl) { searchCtl.abort(); searchCtl = null; }
   if (q.length < 2) { r.innerHTML = '<h2>Browse all</h2><div class="bgrid">' + api.MOODS.map(mixCard).join('') + '</div>'; return; }
   if (!navigator.onLine) { r.innerHTML = `<div class="offb">${ic('wifioff')}<span>Search needs internet. Your downloads still play offline.</span></div>`; return; }
-  const ac = searchAc = new AbortController();
+  const ctl = searchCtl = new AbortController();
   const paint = (x, final) => {
     if (n !== tok || !$('#res') || !x) return;
     const top = x.topArtist || null;
@@ -306,7 +306,7 @@ async function run(q) {
   } catch { r.innerHTML = '<p class="ld">Searching…</p>'; }
   let x;
   try {
-    x = await api.search(q, p => { try { paint(p, false); } catch {} }, ac.signal);
+    x = await api.search(q, p => { try { paint(p, false); } catch {} }, ctl.signal);
   } catch (e) {
     if (e?.name === 'AbortError') return;
     if (n === tok && $('#res')) $('#res').innerHTML = '<p class="er">Couldn’t reach the music source. Check your connection and try again.</p>';
@@ -467,7 +467,7 @@ async function load() {
   const t = st.queue[st.idx]; if (!t) return; const my = ++lt; st.err = ''; const pk = api.peekArt('song', t.title, t.artist); if (pk) t.cover = pk; msMeta(t, t._lc); drawP();
   try {
     let src = '';
-    if (off.has(t.id)) { const u = await off.url(t.id); if (u) { src = u.audio; t._lc = u.cover; } }
+    if (off.has(t.id)) { const u = off.peekURL(t.id) || await off.url(t.id); if (u) { src = u.audio; t._lc = u.cover; } }
     if (!src) {
       if (!api.ready(t)) { if (!navigator.onLine) throw new Error('offline'); await api.resolve(t); }
       src = t.play || t.mp3;
@@ -476,6 +476,7 @@ async function load() {
     upgradeCover(t); msMeta(t, t._lc); au.src = src; drawP(); await au.play(); st.fails = 0;
   } catch (e) {
     if (my !== lt || e.name === 'AbortError') return;
+    if (e.name === 'NotAllowedError') { drawP(); return; } // the phone blocked auto-start: wait for Play, don't skip songs
     st.err = e.message === 'offline' ? 'You’re offline. Play a downloaded song instead.' : 'Couldn’t play this song. Skipping…'; drawP();
     if (e.message !== 'offline' && ++st.fails <= 3) setTimeout(() => { if (my === lt) next(true); }, 1200);
     return;
@@ -484,15 +485,32 @@ async function load() {
   st.recent = [t, ...st.recent.filter(x => x.id !== t.id)].slice(0, 30); S('recent', st.recent);
   if (t.artistId) { st.ap[t.artistId] = (st.ap[t.artistId] || 0) + 1; S('ap', st.ap); }
   drawP();
-  const nx = st.queue[st.idx + 1];
-  if (nx && navigator.onLine && !off.has(nx.id)) {
-    const warmAudio = t2 => { const u = t2.play || t2.mp3; if (auNext && u && auNext.src !== u) auNext.src = u; };
-    if (api.ready(nx)) warmAudio(nx);
-    else api.resolve(nx).then(warmAudio).catch(() => {});
-  }
-  const nx2 = st.queue[st.idx + 2];
-  if (nx2 && !api.ready(nx2) && navigator.onLine && !off.has(nx2.id)) api.resolve(nx2).catch(() => {});
+  if (!st.rep && !st.shuf && st.idx > 100) { const cut = st.idx - 50; st.queue.splice(0, cut); st.idx -= cut; drawP(); } // a very long session must not keep growing
   if (st.queue.length - st.idx <= 3) extend();
+  prepare();
+}
+
+// the next song is chosen and fetched while this one plays, so it can start instantly with the screen locked
+let plan = null, lastPrep = 0; const preparing = new Set();
+function upNext() {
+  const n = st.queue.length; if (!n) return -1;
+  if (st.shuf) {
+    const cur = st.queue[st.idx];
+    if (!plan || plan.from !== cur || !st.queue.includes(plan.t)) { let i = st.idx; while (n > 1 && i === st.idx) i = Math.floor(Math.random() * n); plan = { from: cur, t: st.queue[i] }; }
+    return st.queue.indexOf(plan.t);
+  }
+  return st.idx + 1 < n ? st.idx + 1 : st.rep ? 0 : -1;
+}
+function prepare() {
+  lastPrep = Date.now();
+  const t = st.queue[upNext()]; if (!t || preparing.has(t)) return;
+  const warm = () => { const u = t.play || t.mp3; if (auNext && u && auNext.src !== u) auNext.src = u; };
+  let job;
+  if (off.has(t.id)) job = off.url(t.id);
+  else if (!navigator.onLine) return;
+  else if (api.ready(t)) return warm();
+  else job = api.resolve(t).then(warm);
+  preparing.add(t); job.catch(() => {}).finally(() => preparing.delete(t));
 }
 
 // endless play: when the queue runs low, add songs by the same artist, your favorites and trending (or your downloads when offline)
@@ -509,30 +527,44 @@ async function radioTracks() {
   const h = await api.home().catch(() => null); if (h) add(h.songs, 4);
   return api.shuffle(out);
 }
-async function extend() {
-  if (st.ext) return; st.ext = true;
-  try { const m = (await radioTracks()).map(x => ({ ...x, _auto: 1 })); if (m.length) { st.queue.push(...m); if (!$('#full').hidden) drawP(); } } catch {}
-  st.ext = false;
+let extJob = null;
+function extend() {
+  return extJob || (extJob = (async () => {
+    try { const m = (await radioTracks()).map(x => ({ ...x, _auto: 1 })); if (m.length) { st.queue.push(...m); if (!$('#full').hidden) drawP(); } } catch {}
+  })().finally(() => { extJob = null; }));
 }
 async function next(auto) {
-  let n = st.queue.length; if (!n) return;
-  if (auto && st.rep === 2) { au.currentTime = 0; au.play(); return; }
-  let i = st.shuf ? Math.floor(Math.random() * n) : st.idx + 1;
-  if (i >= n) {
-    if (st.rep) i = 0;
-    else { await extend(); n = st.queue.length; if (i >= n) { if (auto) { au.pause(); return; } i = 0; } }
+  if (!st.queue.length) return;
+  if (auto && st.rep === 2) { au.currentTime = 0; au.play().catch(() => {}); return; }
+  let i = upNext();
+  if (i < 0) {
+    await extend(); i = upNext();
+    if (i < 0) { if (auto) { au.pause(); return; } i = 0; }
   }
   st.idx = i; load();
 }
 function prev() { if (!st.queue.length) return; if (au.currentTime > 3) { au.currentTime = 0; return; } st.idx = (st.idx - 1 + st.queue.length) % st.queue.length; load(); }
-au.onended = () => { if (isReal()) next(true); };
+let endedSrc = '', retried = '';
+function songEnd() { if (!isReal() || seeking || endedSrc === au.src) return; endedSrc = au.src; next(true); }
+const nearEnd = s => isFinite(au.duration) && au.duration > 0 && au.duration - au.currentTime < s;
+au.onended = songEnd;
+au.onwaiting = au.onstalled = () => { if (!au.paused && nearEnd(.7)) songEnd(); };
 au.onerror = () => {
-  if (!isReal()) return; st.err = 'This song isn’t available right now.'; drawP();
+  if (!isReal()) return;
+  if (au.currentTime >= 1 && retried !== au.src) { // the connection dropped mid-song: continue from the same second, once
+    retried = au.src; const at = au.currentTime; au.load(); au.currentTime = at; au.play().catch(() => {}); return;
+  }
+  st.err = 'This song isn’t available right now.'; drawP();
   if (au.currentTime < 1 && ++st.fails <= 3) { const my = lt; setTimeout(() => { if (my === lt) next(true); }, 1200); } // never started: try the next copy of the song
 };
 au.onplay = au.onpause = au.onloadedmetadata = () => drawP();
 let mprEl = null, seekEl = null, ctEl = null, dtEl = null, seeking = false;
 au.ontimeupdate = () => {
+  if (isReal()) {
+    if (!au.paused && nearEnd(.3)) return songEnd();
+    if (!nearEnd(2)) endedSrc = '';
+    if (Date.now() - lastPrep > 10000) prepare(); // links expire and the queue can change
+  }
   if (mprEl) mprEl.style.strokeDashoffset = 119.38 * (1 - (au.duration ? au.currentTime / au.duration : 0));
   if (seekEl) { if (!seeking) { seekEl.max = au.duration || 0; seekEl.value = au.currentTime; seekEl.style.setProperty('--p', (au.duration ? au.currentTime / au.duration * 100 : 0) + '%'); } ctEl.textContent = fmt(au.currentTime); dtEl.textContent = fmt(au.duration); }
   if (st.sleep && Date.now() >= st.sleep) sleepEnd();

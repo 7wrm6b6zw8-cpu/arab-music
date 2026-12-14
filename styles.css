@@ -202,7 +202,7 @@ body.playing .q.cur .eq i{animation:eq .9s infinite ease-in-out}
 html{background:var(--bg)}
 body{margin:0;min-height:100vh;background:transparent;color:var(--t);font-family:'Inter','Tajawal',system-ui,sans-serif;font-size:15px;line-height:1.4}
 #aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg);contain:layout paint style;transform:translateZ(0)}
-#aurora i{position:absolute;width:120vmax;height:120vmax;border-radius:50%;will-change:transform}
+#aurora i{position:absolute;width:120vmax;height:120vmax;border-radius:50%}
 #aurora i:nth-child(1){left:-62vmax;top:-72vmax;opacity:.62;background:radial-gradient(closest-side,var(--dc1),transparent)}
 #aurora i:nth-child(2){right:-78vmax;top:12vh;opacity:.5;background:radial-gradient(closest-side,var(--dc2),transparent)}
 #aurora i:nth-child(3){left:-40vmax;bottom:-84vmax;opacity:.26;background:radial-gradient(closest-side,var(--dc3),transparent)}

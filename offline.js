@@ -49,6 +49,7 @@ export async function save(t, onProgress = () => {}) {
 }
 
 const urls = new Map(), covers = new Map();
+export const peekURL = id => urls.get(id); // already opened: usable without waiting
 export async function url(id) { // temporary links to the saved file, for the audio player
   if (urls.has(id)) return urls.get(id);
   const d = await open(), f = await rq(d.transaction('files').objectStore('files').get(id));
