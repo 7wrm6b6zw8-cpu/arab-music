@@ -1,0 +1,1 @@
+import t from"./worker-V23.js";export default{async fetch(e,a){const r=new URL(e.url);return r.pathname.startsWith("/api/w/")||"/api/w"===r.pathname?t.fetch(e):a.ASSETS.fetch(e)}};

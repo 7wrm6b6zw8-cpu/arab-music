@@ -3,7 +3,13 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Cross-Origin-Opener-Policy: same-origin
 
-/*.js
+/app.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/bodoApi.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/offline.js
   Cache-Control: public, max-age=31536000, immutable
 
 /*.css
@@ -16,7 +22,6 @@
   Cache-Control: public, max-age=31536000, immutable
 
 /sw.js
-  !Cache-Control
   Cache-Control: no-cache, no-store, must-revalidate
 
 /index.html
