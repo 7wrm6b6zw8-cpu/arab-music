@@ -100,6 +100,6 @@ var r = e.reason, loc = '';
 if (r && r.stack) { var m = String(r.stack).match(/([^\s\/(]+\.js[^\s)]*)/); if (m) loc = ' (' + m[1] + ')'; }
 box('Error: ' + ((r && r.message) || r) + loc);
 });
-setTimeout(function () { var v = document.getElementById('view'); if (v && !v.querySelector('.moods')) box('The app did not start. Close Safari completely and open the site again.'); }, 4000);
+setTimeout(function () { var v = document.getElementById('view'); if (!window.__bodoReady && v && !v.querySelector('.moods')) box('The app did not start. Close Safari completely and open the site again.'); }, 4000);
 })();
 </script><script type="module" src="app.js?v=31"></script></body></html>
