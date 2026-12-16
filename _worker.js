@@ -11,11 +11,11 @@ export default{async fetch(e,a){
   try{
     if(p&&/^\d{1,9}$/.test(p)){
       const sr=await Promise.race([t.fetch(new Request(r.origin+"/api/w/song?id="+p)),new Promise((_,rj)=>setTimeout(()=>rj(0),2400))]);
-      if(sr&&sr.ok){const d=await sr.json();if(d&&d.title)info={id:+p,title:d.title,artist:d.artist||"",album:d.album||"",duration:+d.duration||0,artistId:d.artistId||null,cover:d.cover||""}}
+      if(sr&&sr.ok){const d=await sr.json();if(d&&(d.title||d.mp3))info={id:+p,title:d.title||"BODO Song",artist:d.artist||"",album:d.album||"",duration:+d.duration||0,artistId:d.artistId||null,cover:d.cover||""}}
     }else if(s){
       const d=b64d(s);if(d&&d.id&&d.title)info=d;
     }
-    if(info&&!info.cover){
+    if(info&&info.title&&info.title!=="BODO Song"){
       const ar=await Promise.race([t.fetch(new Request(`${r.origin}/api/w/art?type=song&title=${encodeURIComponent(info.title)}&artist=${encodeURIComponent(info.artist||"")}`)),new Promise((_,rj)=>setTimeout(()=>rj(0),1800))]);
       if(ar&&ar.ok){const ad=await ar.json();if(ad&&ad.url)info.cover=ad.url}
     }
